@@ -1,0 +1,64 @@
+﻿import test from 'node:test'
+import assert from 'node:assert/strict'
+import {parse,day} from '../src/commands.mjs'
+test('Spoken English with assignee first',()=>{
+ const t=parse('assign task to shivem develop html page in a websites').task
+ assert.equal(t.person,'Shivem')
+ assert.equal(t.title,'Develop HTML page in a websites')
+ const full=parse('Assign task to Shivem Kumar to develop an HTML page tomorrow').task
+ assert.equal(full.person,'Shivem Kumar')
+ assert.equal(full.title,'Develop an HTML page')
+ assert.equal(full.date,day(1))
+ assert.equal(parse('Assign task to Shivem send report to client').task.title,'Send report to client')
+ assert.equal(parse('Assign task to Shivem').task.person,'Shivem')
+})
+test('Name-only assignments preserve the assignee and allow more speech',()=>{
+ for(const command of ['Assign task to arnav','Assign task Arnav ko','असाइन टास्क अर्णव को']){
+  const result=parse(command)
+  assert.equal(result.needsDetails,true)
+  assert.equal(result.task.person,'Arnav')
+  assert.equal(result.task.title,'Details pending')
+ }
+ assert.equal(parse('Assign task to Arnav Singh',[{person:'Arnav Singh'}]).task.person,'Arnav Singh')
+ assert.equal(parse('Assign task to Arnav. Send the report').task.title,'Send the report')
+ assert.throws(()=>parse('Assign task to'))
+})
+test('English',()=>assert.deepEqual(parse('Assign task design review to Priya tomorrow high priority').task,{title:'Design review',person:'Priya',date:day(1),priority:'High',status:'To do'}))
+test('Hinglish',()=>assert.equal(parse('Assign task Priya ko kal report banana').task.title,'Report banana'))
+test('Hindi',()=>assert.deepEqual(parse('असाइन टास्क प्रिया को आज रिपोर्ट बनाना।').task,{title:'Report banana',person:'Priya',date:day(),priority:'Medium',status:'To do'}))
+test('Voice deletion requires a name and one matching task',()=>{
+ const t={person:'Shive',title:'Develop HTML page'}
+ const review={person:'Shive',title:'Design review'}
+ const other={person:'Priya',title:t.title}
+ assert.equal(parse('Delete Shive',[t,other]).task,t)
+ assert.equal(parse('delte shive dvelement task',[t,other,review]).task,t)
+ assert.equal(parse('Delete Shive development task',[t,review]).task,t)
+ assert.equal(parse('Shive ka design review task delete karo',[t,review]).task,review)
+ assert.throws(()=>parse('Delete Shive',[t,review]))
+ assert.throws(()=>parse('Delete design review',[review]))
+ assert.throws(()=>parse('Delete Shive development task',[t,t]))
+ assert.throws(()=>parse('Delete Shive development task',[review,other]))
+ const team=[{...t,person:'Shive Singh'},{...t,person:'Shive Verma'}]
+ assert.throws(()=>parse('Delete Shive development task',team))
+ assert.equal(parse('Delete Shive Singh development task',team).task,team[0])
+ assert.throws(()=>parse('Assign'))
+})
+
+
+test('Chat shortcuts',()=>{
+ const t=parse('Assign task Rahul ko kl report bhejna assign krdo').task
+ assert.equal(t.date,day(1))
+ assert.equal(t.title,'Report bhejna')
+ assert.equal(parse('Rahul report bhejna dlt kr do',[t]).mode,'Delete')
+ assert.equal(parse('असाइन टास्क राहुल को कल रिपोर्ट भेजना है').task.title,'Report bhejna hai')
+})
+
+test('Both languages require the same opening phrase',()=>{
+ for(const text of ['Assign a task to Sam to review','Priya ko kal report banana','Send report to Priya','Please assign task to Neha to review','Assign tasks to Sam to review']){
+  assert.throws(()=>parse(text),/Start with “Assign task”/)
+ }
+ assert.throws(()=>parse('Assign task'),/Include both/)
+ assert.equal(parse('ASSIGN TASK, Rahul ko kal report bhejna hai').task.person,'Rahul')
+ assert.equal(parse('Assign task to Rahul ko kal report bhejna hai').task.person,'Rahul')
+ assert.equal(parse('Assign task to Shivem delete old files').task.title,'Delete old files')
+})

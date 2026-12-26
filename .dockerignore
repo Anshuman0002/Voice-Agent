@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!auth.php
+!storage.php
+!public/
+public/*
+!public/api.php
