@@ -21,4 +21,19 @@ Import the same repository at [Vercel New Project](https://vercel.com/new). Keep
 3. In Chrome allow microphone access. Say “Assign task to Arnav” and tap Done. Check the task and audible confirmation.
 4. Log out, log back in and check the task. Say “Delete Arnav” and verify Undo.
 
-The free service may take time to wake up. The app has no email verification or password recovery. Use test data for a trial deployment.
+The free service may take time to wake up. Configure email verification before rollout. Password recovery is not included. Use test data for a trial deployment.
+
+## Employee email
+
+Set BOLO_APP_URL on the backend to the frontend origin (for example https://voice-agent-ashen-eta.vercel.app) so invitation links open the correct app. For the local Node preview use http://localhost:5173. Local links only work on the same computer.
+
+To send invitation and new assignment emails set RESEND_API_KEY and BOLO_MAIL_FROM (a verified sender such as Bolo <tasks@yourdomain.com>) alongside BOLO_APP_URL in the backend environment. Restart the service. Keep credentials out of frontend variables and source control. If any setting is missing, the manager sees previews under Notifications and no email is sent. Provider acceptance does not guarantee inbox delivery. Check delivery failures under Notifications and share the invitation link directly if needed.
+
+## Verified login
+
+Run Setup-Login.cmd for the local Node preview. It saves secrets in .env.local, which Git ignores. For PHP use environment variables on the backend. Never put these secrets in React, Git or chat.
+
+1. Set RESEND_API_KEY and BOLO_MAIL_FROM to enable verification email. Existing password logins work independently of email delivery. Unverified password accounts can also verify through a matching Google identity and their existing Bolo password. Verification codes expire after 10 minutes, allow five guesses, and can be requested once per minute up to five times per hour per address. Restarting Node clears pending codes.
+2. In Google Cloud configure the OAuth consent screen and add test users if required. Create a Web application OAuth client. Add http://localhost:5173 and your actual HTTPS frontend origin to Authorized JavaScript origins for the environments you use. Register the matching origins for the popup code exchange. Use the exact origin without a trailing slash for BOLO_APP_URL.
+3. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the backend. Google sign-in uses a popup with openid, email and profile scopes. It does not grant Gmail sending access. Only verified Gmail or Workspace identities are supported. Other email providers can use password signup and email verification.
+4. Restart the deployed service and reload the frontend. Test signup, code entry, logout and Google sign-in with the same verified account. Confirm tasks are preserved. For an unverified account, choose Continue with Google and enter the existing Bolo password once. New Google users can add a separate Bolo password during sign-in.

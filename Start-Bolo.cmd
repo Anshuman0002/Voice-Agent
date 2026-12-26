@@ -6,7 +6,7 @@ echo Open http://127.0.0.1:8000 in Chrome for PHP storage.
 php -S 127.0.0.1:8000 -t public
 goto end
 :preview
-echo PHP not found. Open http://127.0.0.1:5173 for local SQLite storage.
+echo PHP not found. Open http://localhost:5173 for local SQLite storage.
 node preview.mjs
 :end
 pause

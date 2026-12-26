@@ -54,6 +54,33 @@ test('Voice deletion requires a name and one matching task',()=>{
 })
 
 
+test('Hinglish deletion distinguishes stop, start and continue for the same employee',()=>{
+ const tasks=['That is start development','Continue development','Stop development'].map(title=>({person:'Shruti',title}))
+ tasks.push({person:'Priya',title:'Stop development'})
+ for(const command of [
+  'Shruti ka stop dvelopment task delete karo',
+  'Shruti ka stop development task delete kar do',
+  'Shruti ka stop devlopment task ko delete karo',
+  'Delete. Shruti stop development',
+  'Delete task Shruti ka stop development',
+  'Delete Shruti task stop development',
+  'Delete Shruti stop development wala task',
+  'Delete karo Shruti ka stop development task',
+  'Dlete Shruti stop development',
+  'डिलीट श्रुति स्टॉप डेवलपमेंट',
+  'श्रुति का स्टॉप डेवलपमेंट टास्क डिलीट करो।',
+  'Delete Shruti stop development task'
+ ]){
+  const result=parse(command,tasks)
+  assert.equal(result.mode,'Delete')
+  assert.equal(result.task,tasks[2])
+ }
+ assert.throws(()=>parse('Shruti ka development task delete karo',tasks),/More than one/)
+ assert.throws(()=>parse('Delete Shruti',tasks),/More than one/)
+ assert.throws(()=>parse('Delete Shruti development',tasks),/More than one/)
+ assert.throws(()=>parse('Delete',tasks),/assignee/)
+ assert.throws(()=>parse('Shruti ka stop development task delete karo',tasks.slice(0,2)),/No matching/)
+})
 test('Chat shortcuts',()=>{
  const t=parse('Assign task Rahul ko kl report bhejna assign krdo').task
  assert.equal(t.date,day(1))
@@ -63,11 +90,26 @@ test('Chat shortcuts',()=>{
 })
 
 test('Both languages require the same opening phrase',()=>{
- for(const text of ['Assign a task to Sam to review','Priya ko kal report banana','Send report to Priya','Please assign task to Neha to review','Assign tasks to Sam to review']){
+ for(const text of ['Priya ko kal report banana','Send report to Priya','Update the website']){
   assert.throws(()=>parse(text),/Start with “Assign task”/)
  }
  assert.throws(()=>parse('Assign task'),/Include both/)
  assert.equal(parse('ASSIGN TASK, Rahul ko kal report bhejna hai').task.person,'Rahul')
  assert.equal(parse('Assign task to Rahul ko kal report bhejna hai').task.person,'Rahul')
  assert.equal(parse('Assign task to Shivem delete old files').task.title,'Delete old files')
+})
+test('Speech variants preserve the assignment and the actual work',()=>{
+ for(const phrase of ['Assign a task to','Assign task','Assign tasks to','Please assign task to','A sign task to','Assign task 2','Assign task for','Assign task. To','Assign task to']){
+  const {task}=parse(phrase+' Shivem develop html page in a websites')
+  assert.equal(task.person,'Shivem',phrase)
+  assert.equal(task.title,'Develop HTML page in a websites',phrase)
+ }
+ const team=[{name:'Shruti Sharma'}]
+ assert.equal(parse('Assign task Shruti update the website',[],team).task.title,'Update the website')
+ assert.equal(parse('Assign task to Shruti send report to client',[],team).task.title,'Send report to client')
+ assert.equal(parse('Assign task Shruti ko client ko mail bhejna',[],team).task.title,'Client ko mail bhejna')
+ assert.equal(parse('असाइन ए टास्क टू श्रुति वेबसाइट अपडेट करना').task.person,'Shruti')
+ assert.equal(parse('Assign task karo Shruti ko kal report bhejna').task.title,'Report bhejna')
+ assert.equal(parse('Assign task to Shivem to update login page').task.title,'Update login page')
+ assert.equal(parse('Assign task update the website to Shruti').task.person,'Shruti')
 })

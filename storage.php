@@ -20,9 +20,14 @@ function database(): ?PDO {
 // Lock a single account or task list through the read-modify-write operation.
 final class BoloRecord {
     private $lock;
+    private bool $reading=false;
+    public function __destruct() {
+        if ($this->reading && $this->db->inTransaction()) $this->db->rollBack();
+    }
     public function __construct(private ?PDO $db, private string $file) {
         if ($db) {
             $db->beginTransaction();
+            $this->reading=true;
             $db->prepare('SELECT pg_advisory_xact_lock(hashtext(?))')->execute([basename($file)]);
         } else {
             $this->lock = fopen("$file.lock",'c');
@@ -45,6 +50,7 @@ final class BoloRecord {
                 ON CONFLICT (id) DO UPDATE SET content=EXCLUDED.content')
                 ->execute([basename($this->file),$json]);
             $this->db->commit();
+            $this->reading=false;
         } else {
             $tmp = $this->file.'.tmp';
             if (file_put_contents($tmp,$json)!==strlen($json) || !rename($tmp,$this->file)) fail(500);

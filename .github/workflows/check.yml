@@ -24,6 +24,7 @@ jobs:
       - run: docker build -t bolo-api .
       - name: Verify PHP API against PostgreSQL
         run: |
-          docker run --network host -d --name api -e DATABASE_URL=postgresql://postgres:testonly@127.0.0.1:5432/postgres bolo-api
+          docker run -v "$PWD/tests/mailbox.php:/var/www/verification-mail.php:ro" --network host -d --name api -e BOLO_APP_URL=http://localhost:5173 -e DATABASE_URL=postgresql://postgres:testonly@127.0.0.1:5432/postgres bolo-api
           curl --retry 10 --retry-delay 2 --retry-connrefused -fsS 'http://127.0.0.1:10000/api.php?health=1'
           BOLO_TEST_API=http://127.0.0.1:10000/api.php node tests/accounts.mjs
+          BOLO_TEST_API=http://127.0.0.1:10000/api.php node tests/team.mjs

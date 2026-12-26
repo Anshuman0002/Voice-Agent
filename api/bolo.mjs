@@ -14,6 +14,10 @@ export default {
   const cookie=request.headers.get('cookie')?.match(/(?:^|;\s*)(bolo_php=[a-z0-9,-]+)/i)
   if(cookie)headers.set('cookie',cookie[1])
   if(request.headers.has('x-bolo-user'))headers.set('x-bolo-user',request.headers.get('x-bolo-user'))
+  if(request.headers.get('x-bolo-oauth')==='popup'){
+   headers.set('X-Bolo-OAuth','popup')
+   headers.set('Origin',request.headers.get('origin')||'')
+  }
   const body=method==='GET'?undefined:await request.text()
   if(body?.length>8192)return new Response(null,{status:413})
   try{

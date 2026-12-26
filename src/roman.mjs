@@ -1,5 +1,9 @@
 // Speech services can return Devanagari even when the speaker mixes English and Hindi.
 const words={
+ 'स्टॉप':'stop','स्टाप':'stop','स्टार्ट':'start','कंटिन्यू':'continue','डेवेलपमेंट':'development','डेवलपमेन्ट':'development','डेवलपमेंट्':'development','डिलिट':'delete','डिलीट्':'delete','करदो':'kar do',
+ 'श्रुति':'Shruti','श्रुती':'Shruti','शिवेम':'Shivem','टू':'to','ए':'a','एक':'ek',
+ 'असाइन्टास्क':'assign task','असाइनटास्क':'assign task','एसाइन्':'assign','असाइनड':'assigned','टास्क्स':'tasks',
+ 'पेज':'page','एचटीएमएल':'HTML','बनाओ':'banao','करना':'karna','भेजो':'bhejo',
  'शिवम':'Shivam','डेवलपमेंट':'development','डेवलप':'develop',
  'अर्णव':'Arnav','अर्नव':'Arnav',
  'असाइन्':'assign','असाईन':'assign','असाइनमेंट':'assignment','टास्क्':'task','टास्क़':'task',

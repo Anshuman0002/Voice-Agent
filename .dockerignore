@@ -1,7 +1,10 @@
 *
 !Dockerfile
+!identity.php
+!verification-mail.php
 !auth.php
 !storage.php
+!team.php
 !public/
 public/*
 !public/api.php

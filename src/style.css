@@ -200,3 +200,12 @@ button:focus-visible{outline:3px solid #9067ff;outline-offset:3px}
 @media(max-width:600px){.progress{font-size:11px;gap:5px}.progress span{width:50px}.heading{gap:6px}.authCard .example{display:block;margin-top:16px;padding:12px}.example div{font-size:12px;margin-top:8px}.example span{font-size:11px}.authCard aside{padding:16px 20px}.authForm{padding:22px}.authForm form{margin:20px 0}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .transcript .replay,.transcript .undo{margin-top:12px;color:var(--purple);font-weight:600;font-size:13px}
+
+.googleLogin{display:flex;align-items:center;justify-content:center;gap:10px;border:1px solid #dcddeb;width:100%;height:46px;border-radius:10px;font-weight:600;margin:0 0 20px}
+.googleLogin:hover{background:#f7f7ff}
+.googleLogin svg{font-size:21px}
+.otp strong{overflow-wrap:anywhere}
+.otp input{font-size:21px;letter-spacing:.3em}
+.otp .textButton{margin-right:22px}
+
+

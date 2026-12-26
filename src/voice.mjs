@@ -1,8 +1,27 @@
-// Keep a single command across browser recognition sessions and short pauses.
+import {startsAssignment,deleteRequest} from './commands.mjs'
+
+// Some engines repeat the entire command when recognition restarts.
+function combine(previous,current){
+ if(!previous||!current)return previous||current
+ if(startsAssignment(previous)&&startsAssignment(current))return current
+ const prior=deleteRequest(previous)
+ if(prior!==null){
+  if(deleteRequest(current)!==null)return current
+  const parts=prior.split(' ')
+  const next=current.toLowerCase().split(/\s+/)
+  for(let n=Math.min(parts.length,next.length);n>0;n--){
+   if(parts.slice(-n).join(' ')===next.slice(0,n).join(' ')){
+    return ['Delete',...parts.slice(0,-n),current].join(' ')
+   }
+  }
+ }
+ return previous+' '+current
+}
 export function capture(Recognition,language,{done,fail,preview,connected,complete=()=>true,canSave=complete}){
  let active=true,recognizer,previous='',current='',silence,retry,limit,emptyEnds=0
  let finishing=false,final=false
- const transcript=()=>[previous,current].filter(Boolean).join(' ').trim()
+ let prefix=''
+ const transcript=()=>combine(previous,current).trim()
  function cancel(){
   if(!active)return
   active=false
@@ -33,24 +52,41 @@ export function capture(Recognition,language,{done,fail,preview,connected,comple
   if(!active)return
   try{
    const r=recognizer=new Recognition()
+   prefix=''
    r.lang=language
    r.continuous=true
    r.interimResults=true
+   r.maxAlternatives=3
    const valid=()=>active&&recognizer===r
    r.onaudiostart=()=>{if(valid()&&!finishing)connected?.()}
-   r.onspeechstart=()=>{
-    if(!valid()||finishing)return
-    final=false
-    clearTimeout(silence)
-    silence=null
-   }
-   r.onspeechend=()=>{if(valid()&&!finishing&&transcript())schedule()}
+   // Noise and repeated speech events must not cancel a pending assignment.
+   r.onspeechstart=()=>{if(valid()&&!finishing)final=false}
+   r.onspeechend=()=>{if(valid()&&!finishing&&transcript()&&!silence)schedule()}
    r.onresult=e=>{
     if(!valid())return
     const results=Array.from(e.results)
-    const words=results.map(result=>result[0]?.transcript?.trim()).filter(Boolean).join(' ')
+    const parts=results.map(result=>result[0]?.transcript?.trim()||'')
+    let words=parts.filter(Boolean).join(' ')
     // A trailing empty result must not erase what was visible when Done was pressed.
     if(!words)return
+    // Only recover a missed command prefix. Never swap a recognized name for a guess.
+    if(!previous&&deleteRequest(current)!==null&&deleteRequest(words)===null&&!startsAssignment(words)){
+     // Revisions replace the latest fragment, not the entire delete command.
+     if(!prefix||final)prefix=current
+     words=combine(prefix,words)
+    }else{
+     prefix=''
+    }
+    if(!previous&&!startsAssignment(words)&&deleteRequest(words)===null&&!/delete|remove|hatao/i.test(words)){
+     for(const option of Array.from(results[0]).slice(1)){
+      const candidate=[option.transcript?.trim(),...parts.slice(1)].filter(Boolean).join(' ')
+      if(startsAssignment(candidate)&&canSave(candidate)){
+       words=candidate
+       break
+      }
+     }
+    }
+    const changed=words!==current
     current=words
     final=!!results.at(-1)?.isFinal
     if(finishing){
@@ -58,7 +94,7 @@ export function capture(Recognition,language,{done,fail,preview,connected,comple
      return
     }
     preview?.(transcript())
-    schedule()
+    if(changed||!silence)schedule()
    }
    r.onerror=e=>{
     if(!valid())return
@@ -73,7 +109,7 @@ export function capture(Recognition,language,{done,fail,preview,connected,comple
     previous=transcript()
     current=''
     if(previous&&!silence)schedule()
-    if(emptyEnds>=2){
+    if(emptyEnds>=2&&deleteRequest(previous)===null){
      if(!previous)finish()
      return
     }
@@ -84,7 +120,16 @@ export function capture(Recognition,language,{done,fail,preview,connected,comple
  }
  function schedule(){
   clearTimeout(silence)
-  // Leave room for a pause between the assignee and the actual task.
+  // Commit the last usable assignment even if the browser never finalizes it.
+  if(canSave(transcript())){
+   silence=setTimeout(finish,3000)
+   return
+  }
+  if(deleteRequest(transcript())!==null){
+   // A standalone "Delete" is a prompt, not the end of the command.
+   silence=setTimeout(finish,complete(transcript())?1600:10000)
+   return
+  }
   const delay=complete(transcript())?(final?700:1200):6000
   silence=setTimeout(finishNow,delay)
  }
@@ -98,7 +143,7 @@ export function capture(Recognition,language,{done,fail,preview,connected,comple
   clearTimeout(silence)
   clearTimeout(limit)
   // Fast path for a usable transcript. Wait longer only if the command is still missing.
-  limit=setTimeout(finish,transcript()&&canSave(transcript())?120:3000)
+  limit=setTimeout(finish,transcript()&&(canSave(transcript())||complete(transcript()))?120:3000)
   recognizer.onend=finish
   try{recognizer.stop()}catch{finish()}
  }

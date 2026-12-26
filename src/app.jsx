@@ -5,11 +5,14 @@ import {createRoot} from 'react-dom/client'
 import {FiMic,FiCheckSquare,FiUsers,FiCalendar,FiSearch,FiSliders,FiTrash2,FiCheck,FiX,FiFlag,FiChevronDown,FiSquare,FiLogOut,FiVolume2} from 'react-icons/fi'
 import {capture} from './voice.mjs'
 import {Listening,Timer} from './Listening.jsx'
-import {parse,day} from './commands.mjs'
+import {Team,Employee,Notifications} from './team.jsx'
+import {FiBell,FiInbox} from 'react-icons/fi'
+import {parse,day,deleteHint} from './commands.mjs'
 import {api,Account,Logo} from './account.jsx'
 import './style.css'
+import './team.css'
 
-const statuses=['To do','In progress','Completed'], priorities=['High','Medium','Low']
+const statuses=['To do','In progress','Completed','Accepted'], priorities=['High','Medium','Low']
 function Avatar({name}){
  return <span className={'avatar a'+(name.charCodeAt(0)%5)}>{name.split(' ').filter(Boolean).slice(0,2).map(n=>n[0]).join('').toUpperCase()}</span>
 }
@@ -41,6 +44,34 @@ function App({user,leave}){
  const [partial,preview]=useState(''),[finishing,processing]=useState(false)
  const [connected,connect]=useState(false)
  const [removed,rememberRemoved]=useState(null)
+ const [team,updateTeam]=useState({members:[],received:[],alerts:[],emailMode:'preview'})
+ const [invite,inviteSet]=useState(()=>window.location.hash.startsWith('#join=')?window.location.hash.slice(6):'')
+ const [inbox,view]=useState(()=>!!invite||window.location.hash==='#inbox')
+ const [syncError,syncWarn]=useState(false)
+ const version=useRef(0)
+ const unread=team.alerts.filter(a=>!a.read).length
+ const firstLoad=useRef(true)
+ async function sync(){
+  const current=++version.current
+  try{
+   const [data,owned]=await Promise.all([api('team:dashboard','GET',undefined,user.id),request()])
+   if(current!==version.current)return
+   if(firstLoad.current&&!owned.length&&data.received.length)view(true)
+   firstLoad.current=false
+   set(displayTasks(owned));loaded(true);updateTeam(data);syncWarn(false)
+  }catch(e){if(e.status===401)leave();else syncWarn(true)}
+ }
+ async function teamAction(action,payload){
+  wait(true);warn('')
+  try{
+   await api('team:'+action,'POST',payload,user.id)
+   await sync()
+   return true
+  }catch(e){
+   if(e.status===401)leave()
+   warn(({403:action==='join'?'This invitation does not match your login. Check the email spelling with your manager.':'You do not have access.',410:'Invitation expired or already used. Check your dashboard or ask your manager to renew it.',503:'Email is not configured on the server.',404:'The task or invitation was not found.',409:'This name or email is already in your team. Use a unique full name.',422:'Use a valid employee name and a different email from yours.',429:'Too many invitations. Try again later.'})[e.status]||'Could not save this change. Try again.')
+  }finally{wait(false)}
+ }
  const [confirmation,setConfirmation]=useState(''),playback=useRef(null),mounted=useRef(true)
  function silence(){
   if(!playback.current)return
@@ -79,8 +110,16 @@ function App({user,leave}){
    synth.speak(message)
   }catch{playback.current=null;warn(unavailable)}
  }
- useEffect(()=>{request().then(data=>{set(displayTasks(data));loaded(true)}).catch(()=>warn('Could not load tasks. Check the server and refresh the page.'))},[])
- const people=[...new Set(tasks.map(t=>t.person).filter(validName))]
+ useEffect(()=>{
+  sync()
+  const refresh=()=>{if(!document.hidden)sync()}
+  const hash=()=>{if(window.location.hash.startsWith('#join=')){inviteSet(window.location.hash.slice(6));view(true)}}
+  const timer=setInterval(refresh,10000)
+  window.addEventListener('focus',refresh)
+  window.addEventListener('hashchange',hash)
+  return ()=>{clearInterval(timer);window.removeEventListener('focus',refresh);window.removeEventListener('hashchange',hash)}
+ },[])
+ const people=[...new Map([...tasks.map(t=>t.person),...team.members.map(m=>m.name)].filter(validName).map(n=>[n.toLowerCase(),n])).values()]
  const completed=tasks.filter(t=>t.status==='Completed').length
  const visible=tasks.filter(t=>(tab==='All tasks'||t.status===tab)&&(!filter||t.priority===filter)&&(!person||t.person===person)&&(t.title+' '+t.person).toLowerCase().includes(query.trim().toLowerCase()))
  function reset(){choose('All tasks');search('');filterBy('');show('')}
@@ -91,10 +130,11 @@ function App({user,leave}){
   if(method!=='DELETE'&&!validName(t.person))return warn(nameError)
   wait(true)
   try{
-   set(displayTasks(await request(method,t)));modal()
+   const list=displayTasks(await request(method,t))
+   set(list);modal();sync()
    if(method==='POST')reset()
    else {clearConfirmation();showHeard('');notify(method==='DELETE'?'Task deleted.':'Changes saved.')}
-   return true
+   return list.find(x=>x.id===t.id)||true
   }catch{warn('Could not save changes. Refresh the page and try again.')}
   finally{wait(false)}
  }
@@ -111,12 +151,12 @@ function App({user,leave}){
    preview:text=>preview(roman(text)),
    complete:text=>{
     try{
-     const result=parse(text,tasks)
+     const result=parse(text,tasks,team.members)
      return !result.needsDetails&&!result.nameOnly
     }catch{return false}
    },
    canSave:text=>{
-    try{return parse(text,tasks).mode==='New'}catch{return false}
+    try{return parse(text,tasks,team.members).mode==='New'}catch{return false}
    },
    done:text=>{stop();done(roman(text))},
    fail:(message,partial)=>{stop();notify('');if(partial)showHeard(partial);warn(message)}
@@ -133,7 +173,7 @@ function App({user,leave}){
   record(async text=>{
    showHeard(text)
    try{
-    const {mode:action,task:t,needsDetails}=parse(text,tasks)
+    const {mode:action,task:t,needsDetails}=parse(text,tasks,team.members)
     if(action==='Delete'){
      if(await save('DELETE',{id:t.id})){
       showHeard(text)
@@ -142,11 +182,12 @@ function App({user,leave}){
      }
      return
     }
-    const matches=people.filter(p=>p.toLowerCase().split(' ')[0]===t.person.toLowerCase())
+    const matches=team.members.map(m=>m.name).filter(p=>p.toLowerCase().split(' ')[0]===t.person.toLowerCase())
     if(matches.length>1)return warn('Several people share this name. Try again with their full name.')
     if(matches.length===1)t.person=matches[0]
-    if(await save('POST',{...t,id:crypto.randomUUID()})&&mounted.current){
-     notify('Task assigned to '+t.person+'.'+(needsDetails?' Details pending.':''))
+    const result=await save('POST',{...t,id:crypto.randomUUID()})
+    if(result&&mounted.current){
+     notify('Task assigned to '+t.person+'.'+(needsDetails?' Details pending.':'')+(result.memberId?'':' Private task. Invite this person in Team, then share via Edit.'))
      const summary='Assigning task to '+t.person+'.'
      setConfirmation(summary)
      playConfirmation(summary)
@@ -156,26 +197,32 @@ function App({user,leave}){
  }
  const field=k=>({value:task[k]||'',onChange:e=>draft({...task,[k]:roman(e.target.value)})})
  const mic= listening?<FiSquare/>:<FiMic/>
+ const deletionHint=partial&&deleteHint(partial,tasks)
  const errorBox=error&&<p role="alert">{error}</p>
  return <>
  <header><div className="wrap">
  <Logo/>
- <nav><button className="active" onClick={reset}><FiCheckSquare/>Tasks</button><button onClick={()=>modal('Team')}><FiUsers/>Team</button></nav>
+ <nav><button className={inbox?'':'active'} onClick={()=>{view(false);reset()}}><FiCheckSquare/>Tasks</button>
+ <button className={inbox?'active':''} onClick={()=>{stop();clearConfirmation();warn('');view(true);sync()}}><FiInbox/>Assigned to me {team.received.length||""}</button>
+ <button onClick={()=>modal('Team')}><FiUsers/>Team</button></nav>
+ <button className="bell" aria-label={'Notifications, '+unread+' unread'} onClick={()=>{modal('Alerts');sync()}}><FiBell/>{unread>0&&<b>{unread}</b>}</button>
  <div className="today"><FiCalendar/>{new Date().toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'})}</div><div className="account" title={user.email}><Avatar name={user.name}/><span>{user.name}</span></div><button className="logout" aria-label="Log out" title="Log out" onClick={logout}><FiLogOut/><span>Log out</span></button>
  </div></header>
  <main className="wrap">
+ {syncError&&<button className="result" onClick={sync}>Could not refresh tasks. Retry</button>}
+ {inbox?<>{!mode&&errorBox}<Employee user={user} data={team} action={teamAction} busy={busy} invite={invite} clearInvite={()=>{inviteSet('');window.location.hash='inbox'}}/></>:<>
  <section className={'hero '+(listening?'live':'')}>
  <Waves/>
  {listening&&!finishing&&<Listening connected={connected}/>}
  <button aria-label={listening?'Finish voice command':'Start microphone'} className="orb" onClick={speak} disabled={!ready||busy||finishing}>{mic}</button>
  <div className="intro"><div className="eyebrow"><span/>{listening?<> LIVE VOICE <Timer/></>:'VOICE ASSISTANT'}</div>
  <h1 aria-live="polite">{finishing?'Finishing…':listening?'Listening…':busy?'Saving…':'What needs to get done?'}</h1>
- <p>{listening?'Start with “Assign task” or say “Delete” followed by a name.':language==='en-IN'?'Try “Assign task to Shivem to develop an HTML page”':'Start with “Assign task”, then say the name and task in Hinglish.'}</p>
+ <p>{deletionHint?'Say “Delete” followed by the name and task.':listening?'Pause for 3 seconds to save your task, or tap Done now.':language==='en-IN'?'Try “Assign task to Shivem to develop an HTML page”':'Start with “Assign task”, then say the name and task in Hinglish.'}</p>
  <div className="row"><button className="primary" onClick={speak} disabled={!ready||busy||finishing}>{mic}{finishing?'Finishing…':busy?'Saving…':listening?'Done':'Start speaking'}</button>
  {listening?<button className="secondary" onClick={()=>{stop();notify('Recording canceled.')}}>Cancel</button>:<button className="secondary" onClick={()=>modal('Help')}>Voice tips</button>}
  <label className="language"><select aria-label="Speech language" value={language} disabled={listening} onChange={e=>lang(e.target.value)}><option value="en-IN">English</option><option value="hi-IN">Hinglish</option></select><FiChevronDown/></label></div></div>
  </section>
- {partial&&<div className="transcript hearing"><strong><FiMic/> Live transcript</strong><p>{partial}</p></div>}
+ {partial&&<div className="transcript hearing"><strong><FiMic/> Live transcript</strong><p>{partial}</p>{deletionHint&&<span role="status">{deletionHint}</span>}</div>}
  <div aria-live="polite">
  {removed&&<div className="transcript">
  <button className="icon dismiss" aria-label="Dismiss undo" onClick={()=>rememberRemoved(null)}><FiX/></button>
@@ -192,7 +239,7 @@ function App({user,leave}){
  <div className="heading"><h2>My tasks</h2><b>{tasks.length}</b>
  {tasks.length>0&&<button className="progress" aria-label="Show completed tasks" onClick={()=>{reset();choose('Completed')}}>{completed} of {tasks.length} done<span><i style={{width:completed/tasks.length*100+'%'}}/></span></button>}</div>
  <section className="panel">
- <div className="tools"><div className="tabs">{['All tasks',...statuses].map(s=><button key={s} className={tab===s?'selected':''} onClick={()=>choose(s)}>{s}</button>)}</div>
+ <div className="tools"><div className="tabs">{['All tasks','To do','Accepted','In progress','Completed'].map(s=><button key={s} className={tab===s?'selected':''} onClick={()=>choose(s)}>{s}</button>)}</div>
  <label className="search"><FiSearch/><input type="search" placeholder="Search tasks..." aria-label="Search tasks" value={query} onChange={e=>search(e.target.value)}/></label>
  <button className={'filter '+(person||filter?'selected':'')} onClick={()=>modal('Filter',{person,priority:filter})}><FiSliders/>Filter{person||filter?' •':''}</button></div>
  <div className="grid labels">{['Task name','Assignee','Due date','Priority','Status',''].map(x=><span key={x}>{x}</span>)}</div>
@@ -200,7 +247,7 @@ function App({user,leave}){
  const done=t.status==='Completed'
  return <div key={t.id} className={'grid item '+(done?'done':'')}>
  <div className="name"><button className="box" disabled={busy} aria-label={(done?'Reopen ':'Complete ')+t.title} onClick={()=>save('PUT',{...t,status:done?'To do':'Completed'})}>{done&&<FiCheck/>}</button><button onClick={()=>modal('Edit',t)}>{t.title}</button></div>
- <div className="who"><Avatar name={t.person}/>{t.person}</div>
+ <div className="who"><Avatar name={t.person}/><div>{t.person}<small>{!t.memberId?'Private':team.members.some(m=>m.id===t.memberId&&m.active)?'Shared':'Invite pending'}</small></div></div>
  <div className="date"><FiCalendar/>{!t.date?'No date':t.date===day()?'Today':t.date===day(1)?'Tomorrow':new Date(t.date+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})}</div>
  <span className={'priority '+t.priority}><FiFlag/>{t.priority}</span>
  <button className={'status s'+statuses.indexOf(t.status)} onClick={()=>modal('Edit',t)}>{t.status}</button>
@@ -208,18 +255,20 @@ function App({user,leave}){
  </div>})}
  {!visible.length&&<div className="empty">{!ready?'Loading…':tasks.length?<button onClick={reset}>No matching tasks · Clear filters</button>:<><FiCheckSquare/><h3>No tasks yet</h3><p>{listening?'Your task will appear here once saved.':'Start with “Assign task” and tell Bolo who should do what.'}</p></>}</div>}
  </section>
+ </>}
  </main>
  {mode&&<Modal close={()=>!busy&&modal()}>
- <h2>{{Help:'Voice tips',Team:'Team',Filter:'Filter tasks',Delete:'Delete task?',Edit:'Edit task'}[mode]}</h2>
+ <h2>{{Help:'Voice tips',Team:'Team',Alerts:'Notifications',Filter:'Filter tasks',Delete:'Delete task?',Edit:'Edit task'}[mode]}</h2>
  {errorBox}
  {mode==='Help'?<div className="tips">
- <p>Start with “Assign task” in English or Hinglish. Say “Assign task to Arnav” and tap Done to save with details pending, or keep speaking to describe the task.</p>
+ <p>Start with “Assign task” in English or Hinglish. Pause for 3 seconds to save automatically, or tap Done to save immediately. A name alone saves the task as “Details pending”.</p>
  <strong>Assign task</strong><p>“Assign task to Shivem to build an HTML page.”</p>
  <strong>Set a due date and priority</strong><p>“Assign task design review to Priya tomorrow high priority.”</p>
- <strong>Delete by name</strong><p>Say “Delete Shivem development task” or “Delete Shivem” if Shivem has one task. A single match is deleted immediately. Select Undo to restore it.</p>
+ <strong>Delete by name</strong><p>Say “Shruti ka stop development task delete karo” or “Delete Shruti stop development task”. If several tasks match, say the full title. Select Undo to restore a deleted task.</p>
  <button className="primary" disabled={!ready||busy} onClick={()=>{modal();speak()}}><FiMic/>Start speaking</button></div>
  :mode==='Delete'?<><p>This will permanently delete “{task.title}”.</p><div className="actions"><button onClick={()=>modal()}>Cancel</button><button className="primary danger" disabled={busy} onClick={()=>save('DELETE',{id:task.id})}>Delete task</button></div></>
- :mode==='Team'?<><p>Select a person to see their tasks. New teammates appear here when you assign them a task.</p>{people.map(p=><button key={p} className="member" onClick={()=>{reset();show(p);modal()}}><Avatar name={p}/>{p}<b>{tasks.filter(t=>t.person===p).length}</b></button>)}</>
+ :mode==='Team'?<Team data={team} tasks={tasks} manager={user.name} action={teamAction} warn={warn} busy={busy} select={p=>{view(false);reset();show(p);modal()}}/>
+ :mode==='Alerts'?<Notifications data={team} action={teamAction} busy={busy}/>
  :mode==='Filter'?<><label>Assignee<select {...field('person')}><option value="">Everyone</option>{people.map(p=><option key={p}>{p}</option>)}</select></label><label>Priority<select {...field('priority')}><option value="">Any priority</option>{priorities.map(p=><option key={p}>{p}</option>)}</select></label><div className="actions"><button onClick={()=>{reset();modal()}}>Reset</button><button className="primary" onClick={()=>{show(task.person);filterBy(task.priority);modal()}}>Apply filters</button></div></>
  :<form onSubmit={e=>{
  e.preventDefault()
@@ -228,6 +277,8 @@ function App({user,leave}){
  }}>
  <label>Task name<input required maxLength="160" {...field('title')}/></label>
  <label>Assignee<input required list="people" maxLength="60" placeholder="Enter or select a name" {...field('person')} {...nameInput(warn)}/></label><datalist id="people">{people.map(p=><option key={p}>{p}</option>)}</datalist>
+ {!task.memberId&&team.members.some(m=>m.name.toLowerCase()===task.person.trim().toLowerCase())&&<label className="share"><input type="checkbox" checked={!!task.linkMember} onChange={e=>draft({...task,linkMember:e.target.checked})}/> Share this task with {task.person}</label>}
+ {task.memberId&&team.emailMode==='live'&&<button type="button" className="textButton" disabled={busy} onClick={async()=>{if(await teamAction('sendTask',{id:task.id}))modal('Alerts')}}>Resend saved task email to {team.members.find(m=>m.id===task.memberId)?.email}</button>}
  <label>Due date<input type="date" {...field('date')}/></label>
  <div className="row"><label>Priority<select {...field('priority')}>{priorities.map(p=><option key={p}>{p}</option>)}</select></label><label>Status<select {...field('status')}>{statuses.map(p=><option key={p}>{p}</option>)}</select></label></div>
  <div className="actions"><button type="button" onClick={()=>modal()}>Cancel</button><button className="primary" disabled={!ready||busy}>Save changes</button></div></form>}
