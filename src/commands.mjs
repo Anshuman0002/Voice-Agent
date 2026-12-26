@@ -1,4 +1,5 @@
 import {roman} from './roman.mjs'
+import {nameError,validName} from './names.mjs'
 export function day(offset=0){
  const d=new Date()
  d.setDate(d.getDate()+offset)
@@ -9,7 +10,7 @@ function assigneeFirst(text,tasks){
  const prefix=text.match(/^to (.*)$/i)
  if(!prefix)return null
  const rest=prefix[1]
- const known=tasks.map(t=>t.person).filter(Boolean).sort((a,b)=>b.length-a.length)
+ const known=tasks.map(t=>t.person).filter(validName).sort((a,b)=>b.length-a.length)
  const exact=known.find(p=>p.toLowerCase()===rest.toLowerCase())
  if(exact)return {person:exact,title:''}
  const name=known.find(p=>rest.toLowerCase().startsWith(p.toLowerCase()+' '))
@@ -61,13 +62,15 @@ export function parse(input,tasks=[]){
  const en=s.match(/^(.+) to (.+)$/i)
  const pending=hi&&!hi[2]?hi[1]:first&&!first.title?first.person:''
  if(pending){
-  if(/^(to|ko|please|and|for)$/i.test(pending)||!/\p{L}/u.test(pending))throw Error('Say the name of the person receiving the task.')
+  if(!validName(pending))throw Error(nameError)
+  if(/^(to|ko|please|and|for)$/i.test(pending))throw Error('Say the name of the person receiving the task.')
   const person=pending.replace(/^./,c=>c.toUpperCase())
   return {mode:'New',needsDetails:true,task:{title:'Details pending',person,date,priority,status:'To do'}}
  }
  let person=first?.person||hi?.[1]||en?.[2]||'',title=first?.title||hi?.[2]||en?.[1]||s
  title=title.replace(/^(?:a )?task(?: called)? /i,'').replace(/\b(html|css|api|sql|pdf)\b/gi,x=>x.toUpperCase()).trim()
  if(!title || !person.trim())throw Error('Include both a name and a task. Try “Assign task to Shivem to develop an HTML page”.')
+ if(!validName(person))throw Error(nameError)
  const cap=x=>x.replace(/^./,c=>c.toUpperCase())
  return {mode:'New',task:{title:cap(title),person:cap(person.trim()),date,priority,status:'To do'}}
 }

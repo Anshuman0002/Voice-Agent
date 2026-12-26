@@ -1,4 +1,5 @@
 import {roman} from './roman.mjs'
+import {nameError,nameInput,validName} from './names.mjs'
 import React,{useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {FiMic,FiCheckSquare,FiUsers,FiCalendar,FiSearch,FiSliders,FiTrash2,FiCheck,FiX,FiFlag,FiChevronDown,FiSquare,FiLogOut,FiVolume2} from 'react-icons/fi'
@@ -79,7 +80,7 @@ function App({user,leave}){
   }catch{playback.current=null;warn(unavailable)}
  }
  useEffect(()=>{request().then(data=>{set(displayTasks(data));loaded(true)}).catch(()=>warn('Could not load tasks. Check the server and refresh the page.'))},[])
- const people=[...new Set(tasks.map(t=>t.person))]
+ const people=[...new Set(tasks.map(t=>t.person).filter(validName))]
  const completed=tasks.filter(t=>t.status==='Completed').length
  const visible=tasks.filter(t=>(tab==='All tasks'||t.status===tab)&&(!filter||t.priority===filter)&&(!person||t.person===person)&&(t.title+' '+t.person).toLowerCase().includes(query.trim().toLowerCase()))
  function reset(){choose('All tasks');search('');filterBy('');show('')}
@@ -87,6 +88,7 @@ function App({user,leave}){
  function modal(m='',t={}){stop();warn('');open(m);draft(t)}
  async function save(method,t){
   if(!ready||busy)return
+  if(method!=='DELETE'&&!validName(t.person))return warn(nameError)
   wait(true)
   try{
    set(displayTasks(await request(method,t)));modal()
@@ -225,7 +227,7 @@ function App({user,leave}){
  save('PUT',{...task,date:task.date||'',person:task.person.trim(),title:task.title.trim()})
  }}>
  <label>Task name<input required maxLength="160" {...field('title')}/></label>
- <label>Assignee<input required list="people" maxLength="60" placeholder="Enter or select a name" {...field('person')}/></label><datalist id="people">{people.map(p=><option key={p}>{p}</option>)}</datalist>
+ <label>Assignee<input required list="people" maxLength="60" placeholder="Enter or select a name" {...field('person')} {...nameInput(warn)}/></label><datalist id="people">{people.map(p=><option key={p}>{p}</option>)}</datalist>
  <label>Due date<input type="date" {...field('date')}/></label>
  <div className="row"><label>Priority<select {...field('priority')}>{priorities.map(p=><option key={p}>{p}</option>)}</select></label><label>Status<select {...field('status')}>{statuses.map(p=><option key={p}>{p}</option>)}</select></label></div>
  <div className="actions"><button type="button" onClick={()=>modal()}>Cancel</button><button className="primary" disabled={!ready||busy}>Save changes</button></div></form>}

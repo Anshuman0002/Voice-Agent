@@ -19,13 +19,19 @@ try{
  const fields={name:'Test',email:'test@example.com',password:'testing123'}
  await a('','GET',undefined,401)
  await a('signup','POST',{...fields,password:'abc'},422)
+ for(const name of ['123','Raj42','A@B','३४५','Anna 7','   ']){
+  await a('signup','POST',{...fields,name},422)
+ }
  const user=await a('signup','POST',fields)
  assert.deepEqual(Object.keys(user).sort(),['email','id','name'])
  assert.deepEqual(await a('session'),user)
  await b('signup','POST',{...fields,email:'TEST@example.com'},409)
  await b('login','POST',{...fields,password:'wrong'},401)
  const task={id:'1',person:'Shivem',title:'Develop HTML page',priority:'High',date:'',status:'To do'}
+ await a('','POST',{...task,person:'123'},422)
  assert.deepEqual(await a('','POST',task),[task])
+ await a('','PUT',{...task,person:'Shivem3'},422)
+ assert.deepEqual(await a(''),[task])
  await b('signup','POST',{...fields,email:'two@example.com'})
  assert.deepEqual(await b(''),[])
  await b('','GET',undefined,401,user.id)

@@ -1,6 +1,15 @@
 ﻿import test from 'node:test'
 import assert from 'node:assert/strict'
 import {parse,day} from '../src/commands.mjs'
+import {validName} from '../src/names.mjs'
+test('Names allow letters and spaces, task titles allow numbers',()=>{
+ for(const name of ['Anshuman Singh','Élodie','प्रिया शर्मा'])assert(validName(name))
+ for(const name of ['123','Shivem12','A@B','३४५','A'.repeat(61),''])assert(!validName(name))
+ for(const text of ['Assign task to 123','Assign task to Raj42 build a page','Assign task Raj9 ko report bhejna','Assign task review to Priya7']){
+  assert.throws(()=>parse(text),/letters and spaces/)
+ }
+ assert.equal(parse('Assign task to Priya to build HTML5 page').task.title,'Build HTML5 page')
+})
 test('Spoken English with assignee first',()=>{
  const t=parse('assign task to shivem develop html page in a websites').task
  assert.equal(t.person,'Shivem')

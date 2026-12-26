@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+function validName(string $name): bool {
+    return preg_match('/^\p{L}[\p{L}\p{M} ]{0,59}$/uD', $name) === 1;
+}
+
 function respond(mixed $data): never {
     exit(json_encode($data, JSON_THROW_ON_ERROR));
 }
@@ -43,7 +47,7 @@ function requireAccount(string $dir, string $method, ?PDO $db): string {
         $record = $account->read();
         if ($action === 'signup') {
             $name = is_string($data['name'] ?? null) ? trim($data['name']) : '';
-            if ($name === '' || strlen($name)>240 || !preg_match('/^.{8,}$/us',$password)) fail(422);
+            if (!validName($name) || !preg_match('/^.{8,}$/us',$password)) fail(422);
             if ($record !== null) fail(409);
             $id = bin2hex(random_bytes(16));
             $hash = password_hash($password,PASSWORD_DEFAULT);

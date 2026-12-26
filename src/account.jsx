@@ -1,4 +1,5 @@
 import React,{useState,useEffect} from 'react'
+import {nameError,nameInput,validName} from './names.mjs'
 import {FiEye,FiEyeOff,FiArrowRight,FiMic,FiCheck,FiUser,FiMail,FiLock} from 'react-icons/fi'
 
 export async function api(action,method='GET',data,id){
@@ -32,7 +33,7 @@ function Access({enter,Waves}){
  async function submit(event){
   event.preventDefault()
   const data=Object.fromEntries(new FormData(event.currentTarget))
-  if(signup&&!data.name.trim())return warn('Enter your name.')
+  if(signup&&!validName(data.name))return warn(nameError)
   if(new TextEncoder().encode(data.password).length>72)return warn('Use a password of 72 bytes or fewer.')
   wait(true);warn('')
   try{enter(await api(signup?'signup':'login','POST',data))}
@@ -51,7 +52,7 @@ function Access({enter,Waves}){
     <h2>{signup?'Create account':'Welcome back'}</h2>
     <p>{signup?'Sign up to start assigning tasks by voice.':'Log in to manage your tasks.'}</p>
     <form key={String(signup)} onSubmit={submit}>
-     {signup&&<label>Full name<span><FiUser/><input name="name" required maxLength={60} autoComplete="name" placeholder="Your name"/></span></label>}
+     {signup&&<label>Full name<span><FiUser/><input name="name" required maxLength={60} autoComplete="name" placeholder="Your name" {...nameInput(warn)}/></span></label>}
      <label>Email address<span><FiMail/><input name="email" type="email" required autoComplete="email" maxLength={254} placeholder="you@example.com"/></span></label>
      <label>Password<span><FiLock/><input name="password" required minLength={signup?8:1} maxLength={72} type={visible?'text':'password'} autoComplete={signup?'new-password':'current-password'} placeholder={signup?'At least 8 characters':'Your password'}/>
      <button type="button" aria-label={visible?'Hide password':'Show password'} onClick={()=>reveal(!visible)}>{visible?<FiEyeOff/>:<FiEye/>}</button></span></label>

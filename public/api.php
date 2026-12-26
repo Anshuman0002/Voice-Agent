@@ -28,7 +28,8 @@ if ($method === 'DELETE') {
         if (!is_string($t[$key] ?? null) || strlen($t[$key]) > 800) fail(422);
     }
     $d = DateTime::createFromFormat('!Y-m-d',$t['date']);
-    if (!trim($t['title']) || !trim($t['person']) ||
+    $t['person'] = trim($t['person']);
+    if (!trim($t['title']) || !validName($t['person']) ||
         !in_array($t['priority'],['High','Medium','Low'],true) ||
         !in_array($t['status'],['To do','In progress','Completed'],true) ||
         ($t['date'] !== '' && (!$d || $d->format('Y-m-d') !== $t['date']))) fail(422);

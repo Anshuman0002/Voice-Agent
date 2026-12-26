@@ -1,4 +1,5 @@
 import {createServer} from 'node:http'
+import {validName} from './src/names.mjs'
 import {readFile} from 'node:fs/promises'
 import {DatabaseSync} from 'node:sqlite'
 import {randomBytes,scrypt,timingSafeEqual} from 'node:crypto'
@@ -52,7 +53,7 @@ export function createBolo(file){
     const salt=row?.salt||token()
     const hash=await derive(password,salt,64)
     if(action==='signup'){
-     if(!name||name.length>60||[...password].length<8)fail(422)
+     if(!validName(name)||[...password].length<8)fail(422)
      row={id:token(),email,name}
      if(!db.prepare('INSERT OR IGNORE INTO users(id,email,name,salt,hash) VALUES (?,?,?,?,?)').run(row.id,email,name,salt,hash).changes)fail(409)
     }else if(!row||!timingSafeEqual(row.hash,hash))fail(401)
@@ -73,10 +74,10 @@ export function createBolo(file){
     if(index<0)fail(404)
     tasks.splice(index,1)
    }else if(method==='PUT'||method==='POST'){
-    if(![title,person].every(x=>typeof x==='string'&&x.trim()&&x.length<=800)||
+    if(!validName(person)||typeof title!=='string'||!title.trim()||title.length>800||
      !['To do','In progress','Completed'].includes(status)||!['High','Medium','Low'].includes(priority)||
      typeof date!=='string'||(date&&(!/^\d{4}-\d\d-\d\d$/.test(date)||isNaN(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)))fail(422)
-    const task={id,title,person,date,status,priority}
+    const task={id,title,person:person.trim(),date,status,priority}
     if(method==='POST'&&index===-1)tasks.unshift(task)
     else if(method==='PUT'&&index>=0)tasks[index]=task
     else fail(409)

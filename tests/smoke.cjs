@@ -59,6 +59,10 @@ async function check(){
  await click('.cycle')
  assert.match(get('.example').textContent,/Shivem/)
  await click('.switch button')
+ get('[name=name]').value='Shivem123'
+ credentials()
+ await click('form .primary')
+ assert.match(get('[role=alert]').textContent,/letters and spaces/)
  get('[name=name]').value='Shivem'
  credentials()
  await click('form .primary')
