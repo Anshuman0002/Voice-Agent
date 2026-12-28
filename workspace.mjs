@@ -55,7 +55,15 @@ export function workspace(db,config){
   const text='Hi '+member.name+',\n\n'+s.name+' assigned you a task.\n\n'+title+'\nPriority: '+priority+'\nDue: '+(date||'No due date')+'\n\n'+(member.code?'Sign in with '+member.email+' and accept your invitation:\n'+link(s,member):'Open your dashboard:\n'+base()+'/#inbox')
   return mail(s,member,'New task from '+s.name,text)
  }
- function dashboard(s){
+ function dashboard(s,user){
+  const invitations=[]
+  if(db.prepare('SELECT verified FROM users WHERE id=?').get(user.id)?.verified==='yes'){
+   const rows=db.prepare("SELECT t.id, u.name, j.value AS member FROM teams t JOIN users u ON u.id=t.id, json_each(t.content,'$.members') j WHERE json_extract(j.value,'$.email')=? AND json_extract(j.value,'$.code') IS NOT NULL")
+   for(const row of rows.iterate(user.email)){
+    const m=JSON.parse(row.member)
+    if(!m.userId&&m.expires>Date.now())invitations.push({manager:row.name,invite:row.id+'.'+m.code})
+   }
+  }
   const received=[],alerts=[]
   for(const owner of [s.id,...s.joined]){
    const team=owner===s.id?s:get(owner)
@@ -68,11 +76,11 @@ export function workspace(db,config){
   }
   const members=s.members.map(m=>({id:m.id,name:m.name,email:m.email,active:!!m.userId,
    link:m.code?link(s,m):null,expires:m.expires}))
-  return {members,received,alerts:alerts.sort((a,b)=>b.at-a.at),emailMode:live()?'live':'preview'}
+  return {invitations,joinedCount:s.joined.length,members,received,alerts:alerts.sort((a,b)=>b.at-a.at),emailMode:live()?'live':'preview'}
  }
  function run(user,method,action,b){
   const s=get(user.id)
-  if(action==='dashboard'&&method==='GET')return {data:dashboard(s)}
+  if(action==='dashboard'&&method==='GET')return {data:dashboard(s,user)}
   if(action){
    if(method!=='POST')reject(405)
    if(action==='sendTask'){
@@ -96,6 +104,14 @@ export function workspace(db,config){
     if(m&&lower(m.name)!==lower(name))reject(409)
     if(s.events.filter(e=>e.mail&&e.at>Date.now()-3600000).length>=50)reject(429)
     if(!m){m={id:randomUUID(),name,email};s.members.push(m)}
+    const ids=b.shareIds??[]
+    if(!Array.isArray(ids))reject(422)
+    for(const id of ids){
+     const task=s.tasks.find(t=>t.id===id)
+     if(!task||task.memberId||![lower(name),lower(name).split(' ')[0]].includes(lower(task.person)))reject(409)
+     task.memberId=m.id
+     task.person=m.name
+    }
     m.email=email; m.code=token();m.expires=Date.now()+7*day
     const job=mail(s,m,'Team invitation from '+s.name,'Hi '+name+',\n\n'+s.name+' invited you to Bolo. Sign in or sign up with '+email+' and accept this invitation within 7 days.\n\n'+link(s,m))
     put(s)

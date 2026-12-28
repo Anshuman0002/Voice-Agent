@@ -10,6 +10,12 @@ header .today{margin-left:12px}
 .invite .primary{width:100%}
 .textButton{color:var(--purple);font-weight:600;font-size:13px;margin-block:5px}
 .teamRow .textButton svg{font-size:14px}
+.shareList{width:100%;background:#f5f5ff;border-radius:12px;padding:12px;font-size:14px;overflow-wrap:anywhere}
+.invite .shareList{margin-bottom:14px}
+.shareList small{display:block;color:#555d78;margin-top:5px}
+.shareRow{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.shareList .shareRow{padding-top:10px}
+.shareList .shareRow span{flex:1}
 .teamRow .compose{flex-basis:100%;display:grid;justify-items:start;gap:2px}
 .compose small{color:#555d78;line-height:1.5}
 .joined,.result{color:#176847;background:#e7f8f0;padding:9px 12px;border-radius:9px}

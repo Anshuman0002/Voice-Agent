@@ -33,7 +33,12 @@ export function ComposeEmail({member,tasks,manager}){
  <small>Review and send in Gmail. {local?'Local links work only on this computer.':''}</small></div>
 }
 
-export function Team({data,action,select,warn,busy,tasks,manager}){
+function privateTasks(tasks,name){
+ const full=name.trim().toLowerCase().replace(/ +/g,' ')
+ return tasks.filter(t=>!t.memberId&&[full,full.split(' ')[0]].includes(t.person.trim().toLowerCase()))
+}
+export function Team({data,action,select,warn,busy,tasks,manager,share}){
+ const [name,setName]=useState('')
  const [message,set]=useState('')
  const [editing,edit]=useState(null)
  const [address,addressSet]=useState('')
@@ -41,11 +46,13 @@ export function Team({data,action,select,warn,busy,tasks,manager}){
   e.preventDefault()
   const form=e.currentTarget
   const payload=Object.fromEntries(new FormData(form))
+  payload.shareIds=new FormData(form).getAll('shareIds')
   if(/@gmai\.com$/i.test(payload.email))return warn('Check the domain. Did you mean gmail.com?')
   if(editing)payload.replaceId=editing.id
   if(!validName(payload.name))return warn(nameError)
   if(await action('invite',payload)){
    form.reset()
+   setName('')
    edit(null)
    addressSet(payload.email.trim().toLowerCase())
    set(data.emailMode==='preview'?'Invitation ready. Share the link below.':'Invitation created. Check Notifications for email status.')
@@ -54,8 +61,13 @@ export function Team({data,action,select,warn,busy,tasks,manager}){
  return <>
   <p>Invite a teammate by email. Use their name in voice commands to assign work.</p>
   <form key={editing?.id||'new'} className="invite" onSubmit={invite}>
-   <label>Employee name<input required name="name" defaultValue={editing?.name} readOnly={!!editing} maxLength="60" placeholder="Shivem Sharma" {...nameInput(warn)}/></label>
+   <label>Employee name<input required name="name" defaultValue={editing?.name} readOnly={!!editing} maxLength="60" placeholder="Shivem Sharma" {...nameInput(warn)} onChange={e=>setName(e.target.value)}/></label>
    <label>Employee email<input required name="email" defaultValue={editing?.email} type="email" placeholder="shivem@example.com"/></label>
+   {!editing&&privateTasks(tasks,name).length>0&&<div className="shareList">
+    <strong>Share existing tasks with this invitation</strong>
+    <small>Only selected tasks will be visible after acceptance.</small>
+    {privateTasks(tasks,name).map(t=><label key={t.id} className="share"><input type="checkbox" name="shareIds" value={t.id}/>{t.title}</label>)}
+   </div>}
    <button className="primary" disabled={busy}><FiUserPlus/>{editing?'Update email and renew invite':'Invite employee'}</button>
    {editing&&<><small>The new address will receive access to assigned tasks after acceptance. The old link will expire.</small><button type="button" onClick={()=>edit(null)}>Cancel</button></>}
   </form>
@@ -70,6 +82,14 @@ export function Team({data,action,select,warn,busy,tasks,manager}){
     }}>Renew invite</button>
     <button className="textButton" onClick={()=>{edit(m);set('');warn('');requestAnimationFrame(()=>document.querySelector('.invite [name=email]')?.focus())}}>Edit email</button></div>}
    {m.email===address&&m.link&&<input aria-label="Invitation link" readOnly value={m.link} onFocus={e=>e.target.select()}/>}
+   <div className="shareList">
+    <strong>{m.active?'Shared tasks':'Waiting for acceptance'} · {tasks.filter(t=>t.memberId===m.id).length}</strong>
+    {tasks.filter(t=>t.memberId===m.id).map(t=><small key={t.id}>{t.title} · {t.status}</small>)}
+    {privateTasks(tasks,m.name).map(t=><div key={t.id} className="shareRow">
+     <span>{t.title}<small>Private · Only you can see this</small></span>
+     <button className="textButton" disabled={busy} onClick={()=>share(t,m)}>Share task</button>
+    </div>)}
+   </div>
    <ComposeEmail member={m} tasks={tasks} manager={manager}/>
   </div>)}
  </>
@@ -97,22 +117,28 @@ export function Employee({user,data,action,busy,invite,clearInvite}){
  const done=tasks.filter(t=>t.status==='Completed').length
  const active=tasks.filter(t=>['In progress','Accepted'].includes(t.status)).length
  const filtered=tasks.filter(t=>filter==='All'||(filter==='Active'?['Accepted','In progress'].includes(t.status):t.status===filter))
- async function join(e){
-  e.preventDefault()
-  const inviteCode=(invite||link).trim().split('#join=').pop()
+ async function accept(inviteCode){
   if(await action('join',{invite:inviteCode})){
-   clearInvite();change('');show('You joined the team.')
+   clearInvite();change('');set('All');show('You joined the team.')
   }
+ }
+ function join(e){
+  e.preventDefault()
+  accept((invite||link).trim().split('#join=').pop())
  }
  return <div className="employee">
   <section className="overview">
    <div><div className="eyebrow"><span/> EMPLOYEE DASHBOARD</div>
     <h1>Welcome, {user.name.split(' ')[0]}</h1>
-    <p>{tasks.length?done+' of '+tasks.length+' assignments completed':'Join a team to receive your first assignment.'}</p>
+    <p>{tasks.length?done+' of '+tasks.length+' assignments completed':data.joinedCount?'Team joined. Your manager has not shared any tasks yet.':'Join a team to receive your first assignment.'}</p>
    </div>
    <div className="completion" style={{'--done':(tasks.length?done/tasks.length*100:0)+'%'}}><strong>{tasks.length?Math.round(done/tasks.length*100):0}%</strong></div>
   </section>
-  <details className="join" open={!!invite||!tasks.length}>
+  {data.invitations?.filter(i=>i.invite!==invite).map(i=><div className="join shareRow" key={i.invite}>
+   <strong>{i.manager} invited you to join their team.</strong>
+   <button className="primary" disabled={busy} onClick={()=>accept(i.invite)}>Accept invitation</button>
+  </div>)}
+  <details className="join" open={!!invite||(!tasks.length&&!data.joinedCount&&!data.invitations?.length)}>
    <summary><FiUserPlus/>Join a team</summary>
    <form onSubmit={join}><label>Invitation link<input type="text" placeholder="Paste the invitation from your manager" value={invite||link} readOnly={!!invite} required onChange={e=>change(e.target.value)}/></label>
    <button className="primary" disabled={busy}>Accept invitation</button></form>

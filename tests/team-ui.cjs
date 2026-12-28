@@ -46,6 +46,39 @@ async function run(){
  }
  try{
   const m=await session('Manager','manager@example.com')
+  for(const title of ['prepare report','update website']){
+   await m.click('.orb:enabled')
+   m.w.mic.onresult({results:[[{transcript:'Assign task to Shivem '+title}]]})
+   await m.click('.intro .primary')
+   await m.until('.replay')
+  }
+  await m.click('nav button:last-child')
+  const input=m.get('.invite [name=name]')
+  Object.getOwnPropertyDescriptor(m.w.HTMLInputElement.prototype,'value').set.call(input,'Shivem Sharma')
+  input.dispatchEvent(new m.w.Event('input',{bubbles:true}))
+  m.get('.invite [name=email]').value='shivem@example.com'
+  await m.click('.invite [name=shareIds]')
+  await m.click('.invite .primary')
+  await m.until('.teamRow .shareList',/acceptance.*1/)
+  const employee=await session('Shivem Sharma','shivem@example.com')
+  await employee.click('.employee .shareRow button')
+  await employee.until('.received',/Update website/i)
+  assert.equal(employee.w.document.querySelectorAll('.received').length,1)
+  m.refresh()
+  await m.until('.teamRow .joined')
+  await m.click('.shareRow button')
+  await m.until('.who',/Shared/)
+  employee.refresh()
+  await employee.until('.employee .panel',/Prepare report/i)
+  assert.equal(employee.w.document.querySelectorAll('.received').length,2)
+  console.log('Assignment before invite, in-app acceptance and sharing an older task passed')
+  const other=await session('Another manager','second@example.com')
+  await testInviteLink(other)
+ }finally{
+  windows.forEach(w=>w.close())
+  server.close()
+ }
+ async function testInviteLink(m){
   await m.click('nav button:last-child')
   m.get('.invite [name=name]').value='Shivem Sharma'
   m.get('.invite [name=email]').value='shivem@gmai.com'
@@ -55,7 +88,7 @@ async function run(){
   await m.click('.invite .primary')
   await m.until('.teamRow',/mistyped/)
   await m.click('.teamRow .textButton:last-child')
-  m.get('.invite [name=email]').value='shivem@example.com'
+  m.get('.invite [name=email]').value='secondshivem@example.com'
   await m.click('.invite .primary')
   await m.until('.teamRow',/shivem@example/)
   const link=(await m.until('[aria-label="Invitation link"]',/.*/)).value
@@ -63,10 +96,10 @@ async function run(){
   m.w.open=url=>{draft=new URL(url)}
   await m.click('.compose button')
   assert.equal(draft.origin,'https://mail.google.com')
-  assert.equal(draft.searchParams.get('to'),'shivem@example.com')
+  assert.equal(draft.searchParams.get('to'),'secondshivem@example.com')
   assert(draft.searchParams.get('body').includes(link))
   await m.click('.close')
-  const e=await session('Shivem Sharma','shivem@example.com',new URL(link).hash)
+  const e=await session('Shivem Sharma','secondshivem@example.com',new URL(link).hash)
   await e.click('.join button')
   await e.until('.employee .result',/joined/)
   await m.click('.orb:enabled')
@@ -94,9 +127,6 @@ async function run(){
   await m.until('.alertItem',/completed/i)
   assert.match(e.get('.completion').textContent,/100%/)
   console.log('Two-session UI passed: invitation, voice assignment, preview, employee workflow and manager alert')
- }finally{
-  windows.forEach(w=>w.close())
-  server.close()
  }
 }
 run().catch(e=>{console.error(e);process.exitCode=1})

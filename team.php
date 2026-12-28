@@ -72,6 +72,30 @@ function targetMember(array $s,string $name): ?array {
     foreach ($s['members'] as $m) if (nameKey($m['name'])===nameKey($name)) return $m;
     return null;
 }
+function pendingInvitations(array $user): array {
+    global $dir,$db;
+    $key=hash('sha256',$user['email']);
+    $account=new BoloRecord($db,"$dir/account-$key.json");
+    $record=$account->read();
+    unset($account);
+    if (empty($record['verified'])||$record['user']['id']!==$user['id']) return [];
+    // Include invitations created before signup. Recheck current membership and expiry.
+    if ($db) {
+        $query=$db->prepare("SELECT id FROM bolo_records WHERE id LIKE 'tasks-%.json' AND strpos(content,?)>0");
+        $query->execute([json_encode($user['email'],JSON_THROW_ON_ERROR)]);
+        $files=$query->fetchAll(PDO::FETCH_COLUMN);
+    } else $files=glob("$dir/tasks-*.json")?:[];
+    $items=[];
+    foreach ($files as $file) {
+        if (!preg_match('/^tasks-([a-f0-9]{32})[.]json$/D',basename($file),$parts)) continue;
+        $team=loadWorkspace($parts[1]);
+        $m=memberBy($team,'email',$user['email']);
+        if (isset($m['code'])&&!isset($m['userId'])&&$m['expires']>time()*1000) {
+            $items[]=['manager'=>$team['name'],'invite'=>$parts[1].'.'.$m['code']];
+        }
+    }
+    return $items;
+}
 function teamEndpoint(string $action,string $method,array $user): never {
     $id=$user['id'];
     if ($action==='dashboard' && $method==='GET') {
@@ -91,7 +115,8 @@ function teamEndpoint(string $action,string $method,array $user): never {
             foreach ($team['events'] as $e) if ($e['recipient']===$id) $alerts[]=$e+['owner'=>$owner];
         }
         usort($alerts,fn($a,$b)=>$b['at']<=>$a['at']);
-        respond(compact('members','received','alerts')+['emailMode'=>liveEmail()?'live':'preview']);
+        $invitations=pendingInvitations($user);
+        respond(compact('members','received','alerts','invitations')+['joinedCount'=>count($s['joined']),'emailMode'=>liveEmail()?'live':'preview']);
     }
     if ($method!=='POST') fail(405);
     $b=json_decode(file_get_contents('php://input',false,null,0,8192),true);
@@ -131,6 +156,15 @@ function teamEndpoint(string $action,string $method,array $user): never {
         if (isset($m['userId'])||($m && nameKey($m['name'])!==nameKey($name))||($other && $other['id']!==($m['id']??null))) fail(409);
         if (count(array_filter($s['events'],fn($e)=>isset($e['mail'])&&$e['at']>(time()-3600)*1000))>=50) fail(429);
         $m??=['id'=>bin2hex(random_bytes(16)),'name'=>$name,'email'=>$email];
+        $ids=$b['shareIds']??[];
+        if (!is_array($ids)) fail(422);
+        foreach ($ids as $taskId) {
+            $i=array_search($taskId,array_column($s['tasks'],'id'),true);
+            if ($i===false||isset($s['tasks'][$i]['memberId'])||
+                !in_array(nameKey($s['tasks'][$i]['person']),[nameKey($name),explode(' ',nameKey($name))[0]],true)) fail(409);
+            $s['tasks'][$i]['memberId']=$m['id'];
+            $s['tasks'][$i]['person']=$m['name'];
+        }
         $m['code']=bin2hex(random_bytes(24));
         $m['expires']=(time()+604800)*1000;
         $s['members'][$m['id']]=$m;

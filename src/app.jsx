@@ -56,7 +56,7 @@ function App({user,leave}){
   try{
    const [data,owned]=await Promise.all([api('team:dashboard','GET',undefined,user.id),request()])
    if(current!==version.current)return
-   if(firstLoad.current&&!owned.length&&data.received.length)view(true)
+   if(firstLoad.current&&!owned.length&&(data.received.length||data.invitations?.length||data.joinedCount))view(true)
    firstLoad.current=false
    set(displayTasks(owned));loaded(true);updateTeam(data);syncWarn(false)
   }catch(e){if(e.status===401)leave();else syncWarn(true)}
@@ -187,7 +187,7 @@ function App({user,leave}){
     if(matches.length===1)t.person=matches[0]
     const result=await save('POST',{...t,id:crypto.randomUUID()})
     if(result&&mounted.current){
-     notify('Task assigned to '+t.person+'.'+(needsDetails?' Details pending.':'')+(result.memberId?'':' Private task. Invite this person in Team, then share via Edit.'))
+     notify('Task assigned to '+t.person+'.'+(needsDetails?' Details pending.':'')+(result.memberId?'':' Private task. Open Team to share it with the employee.'))
      const summary='Assigning task to '+t.person+'.'
      setConfirmation(summary)
      playConfirmation(summary)
@@ -210,6 +210,7 @@ function App({user,leave}){
  </div></header>
  <main className="wrap">
  {syncError&&<button className="result" onClick={sync}>Could not refresh tasks. Retry</button>}
+ {!inbox&&team.invitations?.length>0&&<button className="result" onClick={()=>{stop();view(true);sync()}}>Team invitations ({team.invitations.length}) · View and accept</button>}
  {inbox?<>{!mode&&errorBox}<Employee user={user} data={team} action={teamAction} busy={busy} invite={invite} clearInvite={()=>{inviteSet('');window.location.hash='inbox'}}/></>:<>
  <section className={'hero '+(listening?'live':'')}>
  <Waves/>
@@ -267,7 +268,11 @@ function App({user,leave}){
  <strong>Delete by name</strong><p>Say “Shruti ka stop development task delete karo” or “Delete Shruti stop development task”. If several tasks match, say the full title. Select Undo to restore a deleted task.</p>
  <button className="primary" disabled={!ready||busy} onClick={()=>{modal();speak()}}><FiMic/>Start speaking</button></div>
  :mode==='Delete'?<><p>This will permanently delete “{task.title}”.</p><div className="actions"><button onClick={()=>modal()}>Cancel</button><button className="primary danger" disabled={busy} onClick={()=>save('DELETE',{id:task.id})}>Delete task</button></div></>
- :mode==='Team'?<Team data={team} tasks={tasks} manager={user.name} action={teamAction} warn={warn} busy={busy} select={p=>{view(false);reset();show(p);modal()}}/>
+ :mode==='Team'?<Team data={team} tasks={tasks} manager={user.name} action={teamAction} warn={warn} busy={busy} select={p=>{view(false);reset();show(p);modal()}}
+ share={async(t,m)=>{
+  const saved=await save('PUT',{...t,person:m.name,linkMember:true})
+  if(saved?.memberId===m.id)notify(m.active?'Shared with '+m.name+'.':m.name+' will see this task after accepting the invitation.')
+ }}/>
  :mode==='Alerts'?<Notifications data={team} action={teamAction} busy={busy}/>
  :mode==='Filter'?<><label>Assignee<select {...field('person')}><option value="">Everyone</option>{people.map(p=><option key={p}>{p}</option>)}</select></label><label>Priority<select {...field('priority')}><option value="">Any priority</option>{priorities.map(p=><option key={p}>{p}</option>)}</select></label><div className="actions"><button onClick={()=>{reset();modal()}}>Reset</button><button className="primary" onClick={()=>{show(task.person);filterBy(task.priority);modal()}}>Apply filters</button></div></>
  :<form onSubmit={e=>{
