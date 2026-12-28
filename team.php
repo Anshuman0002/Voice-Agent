@@ -127,7 +127,8 @@ function teamEndpoint(string $action,string $method,array $user): never {
             $m['email']=$email;
         }
         $other=targetMember($s,$name);
-        if (isset($m['userId'])||($m && nameKey($m['name'])!==nameKey($name))||($other && $other['email']!==$email)) fail(409);
+        // A pending member may change email while keeping the same name and ID.
+        if (isset($m['userId'])||($m && nameKey($m['name'])!==nameKey($name))||($other && $other['id']!==($m['id']??null))) fail(409);
         if (count(array_filter($s['events'],fn($e)=>isset($e['mail'])&&$e['at']>(time()-3600)*1000))>=50) fail(429);
         $m??=['id'=>bin2hex(random_bytes(16)),'name'=>$name,'email'=>$email];
         $m['code']=bin2hex(random_bytes(24));
