@@ -1,5 +1,6 @@
 *
 !Dockerfile
+!mail.php
 !identity.php
 !verification-mail.php
 !auth.php

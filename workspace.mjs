@@ -1,3 +1,4 @@
+import {mailReady,sendMail} from './mail.mjs'
 import {randomBytes,randomUUID} from 'node:crypto'
 import {compactName,validName} from './src/names.mjs'
 
@@ -22,7 +23,7 @@ export function workspace(db,config){
   db.prepare('UPDATE users SET tasks=? WHERE id=?').run(JSON.stringify(tasks),id)
  }
  const base=()=>(config.appUrl||'http://localhost:5173').replace(/\/$/,'')
- const live=()=>!!(config.apiKey&&config.from&&config.appUrl)
+ const live=()=>!!(mailReady(config)&&config.appUrl)
  const link=(s,m)=>base()+'/#join='+s.id+'.'+m.code
  const note=(s,recipient,message)=>{
   const event={id:randomUUID(),recipient,message,at:Date.now(),read:false}
@@ -38,14 +39,9 @@ export function workspace(db,config){
  async function deliver(job){
   if(!job||!live())return
   const {event,owner}=job
-  const {to,subject,text}=event.mail
   let state='failed'
   try{
-   const result=await (config.transport||fetch)('https://api.resend.com/emails',{
-    method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+config.apiKey,'Idempotency-Key':event.id},
-    body:JSON.stringify({from:config.from,to:[to],subject,text}),signal:AbortSignal.timeout(8000)
-   })
-   if(result.ok)state='sent'
+   if(await sendMail(config,event.mail,event.id))state='sent'
   }catch{}
   const fresh=get(owner)
   const saved=fresh.events.find(e=>e.id===event.id)

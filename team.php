@@ -24,7 +24,7 @@ function eventFor(array &$s,string $recipient,string $message): void {
     $s['events']=array_slice($s['events'],0,500);
 }
 function liveEmail(): bool {
-    return getenv('RESEND_API_KEY') && getenv('BOLO_MAIL_FROM') && getenv('BOLO_APP_URL');
+    return mailReady() && getenv('BOLO_APP_URL');
 }
 function appUrl(): string {
     return rtrim(getenv('BOLO_APP_URL') ?: 'http://127.0.0.1:8000','/');
@@ -45,14 +45,7 @@ function assignmentMail(array &$s,string $owner,string $manager,array $member,ar
 function sendNotification(string $owner,?array $job): void {
     if (!$job || !liveEmail()) return;
     $mail=$job['mail'];
-    $body=['from'=>getenv('BOLO_MAIL_FROM'),'to'=>[$mail['to']],'subject'=>$mail['subject'],'text'=>$mail['text']];
-    $context=stream_context_create(['http'=>[
-        'method'=>'POST','timeout'=>8,'follow_location'=>0,'ignore_errors'=>true,
-        'header'=>['Content-Type: application/json','Authorization: Bearer '.getenv('RESEND_API_KEY'),'Idempotency-Key: '.$job['id']],
-        'content'=>json_encode($body,JSON_THROW_ON_ERROR)
-    ]]);
-    $result=@file_get_contents('https://api.resend.com/emails',false,$context);
-    $ok=$result!==false && preg_match('/^HTTP\/\S+ 2\d\d/',$http_response_header[0] ?? '');
+    $ok=sendMail($mail['to'],$mail['subject'],$mail['text'],$job['id']);
     $store=workspaceRecord($owner);
     $s=readWorkspace($store);
     foreach ($s['events'] as $i=>$e) if ($e['id']===$job['id']) {

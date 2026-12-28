@@ -1,3 +1,4 @@
+param([switch]$EmailOnly)
 $ErrorActionPreference = 'Stop'
 $path = Join-Path $PSScriptRoot '.env.local'
 function Read-BoloField([string]$Label, [string]$Pattern, [switch]$Secret) {
@@ -27,6 +28,7 @@ function Save-BoloPair($First, $Second, $Value, $Other) {
 try {
     Write-Host 'Bolo login setup | http://localhost:5173'
     Write-Host 'Settings are stored in .env.local. Keep this file private.'
+    if (!$EmailOnly) {
     Write-Host "`n1. Continue with Google" -ForegroundColor Cyan
     $id = Read-BoloField 'Google Client ID' '^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$'
     if ($id) {
@@ -36,13 +38,15 @@ try {
             Write-Host 'Google settings saved. Refresh Bolo in a few seconds.' -ForegroundColor Green
         } else { Write-Host 'Google settings unchanged.' }
     } else { Write-Host 'Google settings unchanged.' }
-    Write-Host '2. Email verification (optional setup)' -ForegroundColor Cyan
-    $from = Read-BoloField 'Verified Resend sender email' '^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'
+    }
+    Write-Host 'Email verification and notifications' -ForegroundColor Cyan
+    $from = Read-BoloField 'Verified sender email' '^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'
     if ($from) {
-        $key = Read-BoloField 'Resend API key' '^re_[A-Za-z0-9_-]+$' -Secret
+        $key = Read-BoloField 'Brevo v3 or Resend API key' '^(?:xkeysib-|re_)[A-Za-z0-9_-]+$' -Secret
         if ($key) {
-            Save-BoloPair 'BOLO_MAIL_FROM' 'RESEND_API_KEY' $from $key
-            Write-Host 'Email settings saved.' -ForegroundColor Green
+            $provider = if ($key.StartsWith('xkeysib-')) {'BREVO_API_KEY'} else {'RESEND_API_KEY'}
+            Save-BoloPair 'BOLO_MAIL_FROM' $provider $from $key
+            Write-Host "Local settings saved. For the live app, set BOLO_MAIL_FROM and $provider on Render. Brevo takes priority if both keys exist." -ForegroundColor Green
         } else { Write-Host 'Email settings unchanged.' }
     } else { Write-Host 'Email settings unchanged.' }
 } catch {

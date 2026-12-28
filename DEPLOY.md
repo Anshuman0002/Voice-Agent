@@ -25,6 +25,8 @@ The free service may take time to wake up. Configure email verification before r
 
 ## Employee email
 
+For Brevo, verify the sender address in Brevo, activate transactional email, and create an API v3 key. On Render set BREVO_API_KEY and BOLO_MAIL_FROM (the plain verified email address). Keep BOLO_APP_URL set to the Vercel site origin. Save and deploy. Brevo takes precedence when both keys are set. Do not use an SMTP password or paste secrets into Git. Free sender addresses may be rewritten by Brevo. Test signup with an inbox you control.
+
 Set BOLO_APP_URL on the backend to the frontend origin (for example https://voice-agent-ashen-eta.vercel.app) so invitation links open the correct app. For the local Node preview use http://localhost:5173. Local links only work on the same computer.
 
 To send invitation and new assignment emails set RESEND_API_KEY and BOLO_MAIL_FROM (a verified sender such as Bolo <tasks@yourdomain.com>) alongside BOLO_APP_URL in the backend environment. Restart the service. Keep credentials out of frontend variables and source control. If any setting is missing, the manager sees previews under Notifications and no email is sent. Provider acceptance does not guarantee inbox delivery. Check delivery failures under Notifications and share the invitation link directly if needed.

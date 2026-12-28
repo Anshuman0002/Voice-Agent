@@ -1,3 +1,4 @@
+import {mailReady,sendMail} from './mail.mjs'
 import {randomBytes,randomInt,scryptSync,timingSafeEqual} from 'node:crypto'
 import {validName} from './src/names.mjs'
 const fail=status=>{throw Object.assign(new Error(),{status})}
@@ -28,19 +29,12 @@ export function identity(db,cfg){
  async function send(email,code){
   try{
    if(cfg.sendCode)await cfg.sendCode(email,code)
-   else{
-    const result=await (cfg.transport||fetch)('https://api.resend.com/emails',{
-     method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.apiKey},
-     body:JSON.stringify({from:cfg.from,to:[email],subject:'Verify your Bolo email',text:'Your Bolo verification code is '+code+'. It expires in 10 minutes. Do not share this code.'}),
-     signal:AbortSignal.timeout(8000),redirect:'error'
-    })
-    if(!result.ok)fail(502)
-   }
+   else if(!await sendMail(cfg,{to:email,subject:'Verify your Bolo email',text:'Your Bolo verification code is '+code+'. It expires in 10 minutes. Do not share this code.'}))fail(502)
   }catch{fail(502)}
  }
  async function challenge(row,signup){
   const {email}=row
-  if(!cfg.sendCode&&!(cfg.apiKey&&cfg.from))fail(503)
+  if(!cfg.sendCode&&!mailReady(cfg))fail(503)
   limit('otp:'+email,1,60000)
   limit('hour:'+email,5,3600000)
   const code=String(randomInt(100000,1000000)),key=token()

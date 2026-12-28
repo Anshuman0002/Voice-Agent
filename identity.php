@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require __DIR__.'/mail.php';
 require __DIR__.'/verification-mail.php';
 function googleReady(): bool {
     return getenv('GOOGLE_CLIENT_ID')&&getenv('GOOGLE_CLIENT_SECRET')&&getenv('BOLO_APP_URL');
