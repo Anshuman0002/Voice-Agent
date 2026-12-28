@@ -2,6 +2,11 @@
 import assert from 'node:assert/strict'
 import {parse,day} from '../src/commands.mjs'
 import {validName} from '../src/names.mjs'
+test('Spoken Goal Nation takes precedence over a shorter historical name',()=>{
+ const {task}=parse('Assign task to Goal Nation update the website',[{person:'Goal'}],[{name:'GoalNation'}])
+ assert.equal(task.person,'Goal Nation')
+ assert.equal(task.title,'Update the website')
+})
 test('Names allow letters and spaces, task titles allow numbers',()=>{
  for(const name of ['Anshuman Singh','Élodie','प्रिया शर्मा'])assert(validName(name))
  for(const name of ['123','Shivem12','A@B','३४५','A'.repeat(61),''])assert(!validName(name))

@@ -1,5 +1,5 @@
 import {randomBytes,randomUUID} from 'node:crypto'
-import {validName} from './src/names.mjs'
+import {compactName,validName} from './src/names.mjs'
 
 const token=()=>randomBytes(24).toString('hex')
 const reject=status=>{throw Object.assign(new Error(),{status})}
@@ -64,11 +64,12 @@ export function workspace(db,config){
     if(!m.userId&&m.expires>Date.now())invitations.push({manager:row.name,invite:row.id+'.'+m.code})
    }
   }
-  const received=[],alerts=[]
+  const received=[],alerts=[],joinedTeams=[]
   for(const owner of [s.id,...s.joined]){
    const team=owner===s.id?s:get(owner)
    const member=team.members.find(m=>m.userId===s.id)
    if(owner!==s.id&&!member)continue
+   if(member)joinedTeams.push({owner,manager:team.name,name:member.name})
    if(member)for(const task of team.tasks){
     if(task.memberId===member.id)received.push({...task,owner,manager:team.name})
    }
@@ -76,7 +77,7 @@ export function workspace(db,config){
   }
   const members=s.members.map(m=>({id:m.id,name:m.name,email:m.email,active:!!m.userId,
    link:m.code?link(s,m):null,expires:m.expires}))
-  return {invitations,joinedCount:s.joined.length,members,received,alerts:alerts.sort((a,b)=>b.at-a.at),emailMode:live()?'live':'preview'}
+  return {invitations,joinedCount:joinedTeams.length,joinedTeams,members,received,alerts:alerts.sort((a,b)=>b.at-a.at),emailMode:live()?'live':'preview'}
  }
  function run(user,method,action,b){
   const s=get(user.id)
@@ -108,7 +109,7 @@ export function workspace(db,config){
     if(!Array.isArray(ids))reject(422)
     for(const id of ids){
      const task=s.tasks.find(t=>t.id===id)
-     if(!task||task.memberId||![lower(name),lower(name).split(' ')[0]].includes(lower(task.person)))reject(409)
+     if(!task||task.memberId||![compactName(name),lower(name).split(' ')[0]].includes(compactName(task.person)))reject(409)
      task.memberId=m.id
      task.person=m.name
     }
@@ -172,7 +173,9 @@ export function workspace(db,config){
     typeof date!=='string'||(date&&(!/^\d{4}-\d\d-\d\d$/.test(date)||isNaN(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)))reject(422)
    if((method==='POST')===!!old)reject(409)
    const task={id,title,person:person.trim(),date,status,priority}
-   const member=s.members.find(m=>lower(m.name)===lower(person))
+   const similar=s.members.filter(m=>compactName(m.name)===compactName(person))
+   const member=similar.find(m=>lower(m.name)===lower(person))||(similar.length===1?similar[0]:null)
+   if(b.linkMember===true&&!member)reject(409)
    // Editing an old private task does not share it until the manager explicitly links it.
    if(member&&(!old||old.memberId||b.linkMember===true)){
     task.memberId=member.id

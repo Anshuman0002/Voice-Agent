@@ -1,6 +1,6 @@
 import React,{useState} from 'react'
 import {FiInbox,FiCheckCircle,FiClock,FiCalendar,FiCopy,FiUserPlus,FiMail,FiBell} from 'react-icons/fi'
-import {nameInput,validName,nameError} from './names.mjs'
+import {compactName,nameInput,validName,nameError} from './names.mjs'
 import {day} from './commands.mjs'
 
 
@@ -35,7 +35,7 @@ export function ComposeEmail({member,tasks,manager}){
 
 function privateTasks(tasks,name){
  const full=name.trim().toLowerCase().replace(/ +/g,' ')
- return tasks.filter(t=>!t.memberId&&[full,full.split(' ')[0]].includes(t.person.trim().toLowerCase()))
+ return tasks.filter(t=>!t.memberId&&[compactName(full),full.split(' ')[0]].includes(compactName(t.person)))
 }
 export function Team({data,action,select,warn,busy,tasks,manager,share}){
  const [name,setName]=useState('')
@@ -89,6 +89,14 @@ export function Team({data,action,select,warn,busy,tasks,manager,share}){
      <span>{t.title}<small>Private · Only you can see this</small></span>
      <button className="textButton" disabled={busy} onClick={()=>share(t,m)}>Share task</button>
     </div>)}
+    {tasks.some(t=>!t.memberId)&&<details>
+     <summary className="textButton">Choose any private task</summary>
+     <small>Reassign and share with {m.name} ({m.email})</small>
+     {tasks.filter(t=>!t.memberId).map(t=><div key={t.id} className="shareRow">
+      <span>{t.title}<small>Currently assigned to {t.person}</small></span>
+      <button className="textButton" disabled={busy} onClick={()=>share(t,m)}>Share with {m.name}</button>
+     </div>)}
+    </details>}
    </div>
    <ComposeEmail member={m} tasks={tasks} manager={manager}/>
   </div>)}
@@ -130,7 +138,8 @@ export function Employee({user,data,action,busy,invite,clearInvite}){
   <section className="overview">
    <div><div className="eyebrow"><span/> EMPLOYEE DASHBOARD</div>
     <h1>Welcome, {user.name.split(' ')[0]}</h1>
-    <p>{tasks.length?done+' of '+tasks.length+' assignments completed':data.joinedCount?'Team joined. Your manager has not shared any tasks yet.':'Join a team to receive your first assignment.'}</p>
+    <p>{tasks.length?done+' of '+tasks.length+' assignments completed':data.joinedCount?'Team joined. No tasks are linked to this account yet.':'Join a team to receive your first assignment.'}</p>
+    {data.joinedTeams?.map(t=><p key={t.owner}>Manager: {t.manager} · Assigned name: {t.name}</p>)}
    </div>
    <div className="completion" style={{'--done':(tasks.length?done/tasks.length*100:0)+'%'}}><strong>{tasks.length?Math.round(done/tasks.length*100):0}%</strong></div>
   </section>

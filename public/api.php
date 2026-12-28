@@ -43,6 +43,12 @@ if ($method === 'DELETE') {
     $share=($t['linkMember']??false)===true;
     $t = array_intersect_key($t,array_flip(['id','title','person','date','priority','status']));
     $member=targetMember($space,$t['person']);
+    if (!$member) {
+        $compact=str_replace(' ','',nameKey($t['person']));
+        $similar=array_values(array_filter($space['members'],fn($m)=>str_replace(' ','',nameKey($m['name']))===$compact));
+        if (count($similar)===1) $member=$similar[0];
+    }
+    if ($share&&!$member) fail(409);
     if ($member && (!$old||isset($old['memberId'])||$share)) {
         $t['memberId']=$member['id'];
         $t['person']=$member['name'];

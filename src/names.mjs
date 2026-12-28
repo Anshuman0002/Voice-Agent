@@ -1,4 +1,5 @@
 export const nameError='Names must contain only letters and spaces (up to 60 characters).'
+export const compactName=name=>name.toLowerCase().replace(/ +/g,'')
 
 export function validName(value){
  if(typeof value!=='string')return false

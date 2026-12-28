@@ -100,7 +100,7 @@ function teamEndpoint(string $action,string $method,array $user): never {
     $id=$user['id'];
     if ($action==='dashboard' && $method==='GET') {
         $s=loadWorkspace($id);
-        $members=$received=$alerts=[];
+        $members=$received=$alerts=$joinedTeams=[];
         foreach ($s['members'] as $m) {
             $members[]=['id'=>$m['id'],'name'=>$m['name'],'email'=>$m['email'],'active'=>isset($m['userId']),
                 'link'=>isset($m['code'])?inviteUrl($id,$m):null,'expires'=>$m['expires']];
@@ -109,6 +109,7 @@ function teamEndpoint(string $action,string $method,array $user): never {
             $team=$owner===$id?$s:loadWorkspace($owner);
             $member=memberBy($team,'userId',$id);
             if ($owner!==$id && !$member) continue;
+            if ($member) $joinedTeams[]=['owner'=>$owner,'manager'=>$team['name'],'name'=>$member['name']];
             if ($member) foreach ($team['tasks'] as $t) {
                 if (($t['memberId'] ?? null)===$member['id']) $received[]=$t+['owner'=>$owner,'manager'=>$team['name']];
             }
@@ -116,7 +117,7 @@ function teamEndpoint(string $action,string $method,array $user): never {
         }
         usort($alerts,fn($a,$b)=>$b['at']<=>$a['at']);
         $invitations=pendingInvitations($user);
-        respond(compact('members','received','alerts','invitations')+['joinedCount'=>count($s['joined']),'emailMode'=>liveEmail()?'live':'preview']);
+        respond(compact('members','received','alerts','invitations','joinedTeams')+['joinedCount'=>count($joinedTeams),'emailMode'=>liveEmail()?'live':'preview']);
     }
     if ($method!=='POST') fail(405);
     $b=json_decode(file_get_contents('php://input',false,null,0,8192),true);
@@ -161,7 +162,7 @@ function teamEndpoint(string $action,string $method,array $user): never {
         foreach ($ids as $taskId) {
             $i=array_search($taskId,array_column($s['tasks'],'id'),true);
             if ($i===false||isset($s['tasks'][$i]['memberId'])||
-                !in_array(nameKey($s['tasks'][$i]['person']),[nameKey($name),explode(' ',nameKey($name))[0]],true)) fail(409);
+                !in_array(str_replace(' ','',nameKey($s['tasks'][$i]['person'])),[str_replace(' ','',nameKey($name)),explode(' ',nameKey($name))[0]],true)) fail(409);
             $s['tasks'][$i]['memberId']=$m['id'];
             $s['tasks'][$i]['person']=$m['name'];
         }

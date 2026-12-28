@@ -1,5 +1,5 @@
 import {roman} from './roman.mjs'
-import {nameError,nameInput,validName} from './names.mjs'
+import {compactName,nameError,nameInput,validName} from './names.mjs'
 import React,{useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {FiMic,FiCheckSquare,FiUsers,FiCalendar,FiSearch,FiSliders,FiTrash2,FiCheck,FiX,FiFlag,FiChevronDown,FiSquare,FiLogOut,FiVolume2} from 'react-icons/fi'
@@ -182,7 +182,9 @@ function App({user,leave}){
      }
      return
     }
-    const matches=team.members.map(m=>m.name).filter(p=>p.toLowerCase().split(' ')[0]===t.person.toLowerCase())
+    const members=team.members.map(m=>m.name)
+    const full=members.filter(p=>compactName(p)===compactName(t.person))
+    const matches=full.length?full:members.filter(p=>p.toLowerCase().split(' ')[0]===t.person.toLowerCase())
     if(matches.length>1)return warn('Several people share this name. Try again with their full name.')
     if(matches.length===1)t.person=matches[0]
     const result=await save('POST',{...t,id:crypto.randomUUID()})
@@ -195,7 +197,7 @@ function App({user,leave}){
    }catch(e){warn(e.message)}
   })
  }
- const field=k=>({value:task[k]||'',onChange:e=>draft({...task,[k]:roman(e.target.value)})})
+ const field=k=>({value:task[k]||'',onChange:e=>draft({...task,...(k==='person'?{linkMember:false}:{}),[k]:roman(e.target.value)})})
  const mic= listening?<FiSquare/>:<FiMic/>
  const deletionHint=partial&&deleteHint(partial,tasks)
  const errorBox=error&&<p role="alert">{error}</p>
@@ -204,7 +206,7 @@ function App({user,leave}){
  <Logo/>
  <nav><button className={inbox?'':'active'} onClick={()=>{view(false);reset()}}><FiCheckSquare/>Tasks</button>
  <button className={inbox?'active':''} onClick={()=>{stop();clearConfirmation();warn('');view(true);sync()}}><FiInbox/>Assigned to me {team.received.length||""}</button>
- <button onClick={()=>modal('Team')}><FiUsers/>Team</button></nav>
+ <button onClick={()=>{modal('Team');sync()}}><FiUsers/>Team</button></nav>
  <button className="bell" aria-label={'Notifications, '+unread+' unread'} onClick={()=>{modal('Alerts');sync()}}><FiBell/>{unread>0&&<b>{unread}</b>}</button>
  <div className="today"><FiCalendar/>{new Date().toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'})}</div><div className="account" title={user.email}><Avatar name={user.name}/><span>{user.name}</span></div><button className="logout" aria-label="Log out" title="Log out" onClick={logout}><FiLogOut/><span>Log out</span></button>
  </div></header>
@@ -282,7 +284,15 @@ function App({user,leave}){
  }}>
  <label>Task name<input required maxLength="160" {...field('title')}/></label>
  <label>Assignee<input required list="people" maxLength="60" placeholder="Enter or select a name" {...field('person')} {...nameInput(warn)}/></label><datalist id="people">{people.map(p=><option key={p}>{p}</option>)}</datalist>
- {!task.memberId&&team.members.some(m=>m.name.toLowerCase()===task.person.trim().toLowerCase())&&<label className="share"><input type="checkbox" checked={!!task.linkMember} onChange={e=>draft({...task,linkMember:e.target.checked})}/> Share this task with {task.person}</label>}
+ {!task.memberId&&team.members.length>0&&<label>Share with a team member
+  <select value={task.linkMember?team.members.find(m=>m.name===task.person)?.id||'':''} onChange={e=>{
+   const member=team.members.find(m=>m.id===e.target.value)
+   draft({...task,person:member?.name||task.person,linkMember:!!member})
+  }}>
+   <option value="">Keep private</option>
+   {team.members.map(m=><option key={m.id} value={m.id}>{m.name} · {m.email}</option>)}
+  </select>
+ </label>}
  {task.memberId&&team.emailMode==='live'&&<button type="button" className="textButton" disabled={busy} onClick={async()=>{if(await teamAction('sendTask',{id:task.id}))modal('Alerts')}}>Resend saved task email to {team.members.find(m=>m.id===task.memberId)?.email}</button>}
  <label>Due date<input type="date" {...field('date')}/></label>
  <div className="row"><label>Priority<select {...field('priority')}>{priorities.map(p=><option key={p}>{p}</option>)}</select></label><label>Status<select {...field('status')}>{statuses.map(p=><option key={p}>{p}</option>)}</select></label></div>

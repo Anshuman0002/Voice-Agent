@@ -46,6 +46,7 @@ async function run(live){
   await manager.call('invite',{...profile,email:other.email},409)
   await employee.call('join',{invite})
   assert.deepEqual((await employee.dash()).invitations,[])
+  assert.equal((await employee.dash()).joinedTeams[0].name,profile.name)
   await employee.call('join',{invite},410)
   assert.equal((await employee.dash()).received.length,0)
   assert((await manager.dash()).members[0].active)
@@ -99,6 +100,9 @@ async function run(live){
   await manager.call('',{id:'job'},200,'DELETE')
   assert.equal((await employee.dash()).received.length,1)
   await employee.call('status',update,403)
+  await manager.call('',{...original,id:'spacing',person:'ShivemSharma'})
+  assert((await employee.dash()).received.some(t=>t.id==='spacing'))
+  assert(!(await other.dash()).received.some(t=>t.id==='spacing'))
   console.log('Team, isolation, status, notifications, deletion and '+(live?'mock email delivery + failure':'email preview')+' passed')
  }finally{server.close()}
 }

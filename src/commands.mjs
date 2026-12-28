@@ -1,5 +1,5 @@
 import {roman} from './roman.mjs'
-import {nameError,validName} from './names.mjs'
+import {compactName,nameError,validName} from './names.mjs'
 export function day(offset=0){
  const d=new Date()
  d.setDate(d.getDate()+offset)
@@ -95,6 +95,13 @@ export function parse(input,tasks=[],members=[]){
   priority=(a||b).toLowerCase().replace(/^./,x=>x.toUpperCase());return ' '
  }).trim().replace(/\s+/g,' ').replace(/ (?:ka )?(?:task )?assign(?: k(?:ar|r)o?(?: ?(?:do|de|dena))?)?$/i,'')
  const people=[...tasks,...members.flatMap(m=>[{person:m.name},{person:m.name.split(' ')[0]}])]
+ // A joined member's name may arrive as several words, even after an older
+ // private assignment taught the parser a shorter name like "Goal".
+ const spoken=s.replace(/^(?:to|for|two|too|2) /i,'').split(' ')
+ for(let n=1;n<=Math.min(6,spoken.length);n++){
+  const person=spoken.slice(0,n).join(' ')
+  if(members.some(m=>compactName(m.name)===compactName(person)))people.push({person})
+ }
  const first=assigneeFirst(s,people)
  const en=s.match(/^(.+) to (.+)$/i)
  const pending=first&&!first.title?first.person:''
