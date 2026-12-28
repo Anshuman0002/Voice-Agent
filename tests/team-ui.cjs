@@ -9,6 +9,7 @@ async function run(){
  const windows=[]
  async function session(name,email,hash=''){
   let cookie=''
+  let sessions=0
   const {window:w}=await JSDOM.fromURL('http://127.0.0.1:'+server.address().port+'/'+hash,{
    runScripts:'dangerously',resources:'usable',pretendToBeVisual:true,beforeParse(w){
     w.HTMLElement.prototype.showModal=function(){this.open=true}
@@ -16,6 +17,7 @@ async function run(){
     Object.defineProperty(w,'crypto',{value:require('node:crypto')})
     w.SpeechRecognition=class{start(){w.mic=this} stop(){setTimeout(()=>this.onend(),15)} abort(){}}
     w.fetch=async(url,options)=>{
+     if(url.endsWith('?auth=session')&&++sessions===1)return new Response('',{status:502})
      options.headers.cookie=cookie
      const r=await fetch(new URL(url,w.location.href),options)
      if(r.headers.has('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0]
@@ -33,7 +35,9 @@ async function run(){
    throw Error(s+' '+w.document.body.textContent.slice(-500))
   }
   async function click(s){(await until(s,/.*/)).click();await wait()}
+  await until('[role=status]',/Connecting to Bolo/)
   await click('.switch button')
+  assert.equal(sessions,2)
   get('[name=name]').value=name
   get('[name=email]').value=email
   get('[name=password]').value='example123'

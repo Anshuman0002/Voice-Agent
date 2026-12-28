@@ -3,12 +3,12 @@ import {FcGoogle} from 'react-icons/fc'
 import {nameError,nameInput,validName} from './names.mjs'
 import {FiEye,FiEyeOff,FiArrowRight,FiMic,FiCheck,FiUser,FiMail,FiLock} from 'react-icons/fi'
 
-export async function api(action,method='GET',data,id){
+export async function api(action,method='GET',data,id,signal){
  const headers={'Content-Type':'application/json'}
  if(action==='google')headers['X-Bolo-OAuth']='popup'
  if(id)headers['X-Bolo-User']=id
  const query=action.startsWith('team:')?'?team='+action.slice(5):action?'?auth='+action:''
- const response=await fetch('./api.php'+query,{method,headers,body:JSON.stringify(data),cache:'no-store'})
+ const response=await fetch('./api.php'+query,{method,headers,body:JSON.stringify(data),cache:'no-store',signal})
  if(!response.ok)throw Object.assign(new Error(),{status:response.status})
  return response.json()
 }
@@ -139,18 +139,32 @@ function Access({enter,Waves}){
 }
 export function Account({Dashboard,Waves}){
  const [user,enter]=useState(),[error,warn]=useState(false)
+ const [attempt,retry]=useState(0)
  useEffect(()=>{
-  let current=true
+  let current=true,request,timer,failures=0
   const check=async()=>{
-   try{const data=await api('session');if(current){enter(data);warn(false)}}
-   catch{if(current)warn(true)}
+   if(request)return
+   clearTimeout(timer)
+   request=new AbortController()
+   const timeout=setTimeout(()=>request?.abort(),15000)
+   try{
+    const data=await api('session','GET',undefined,undefined,request.signal)
+    if(current){enter(data);warn(false);failures=0}
+   }catch(e){
+    if(!current)return
+    const transient=!e.status||e.status>=500||e.status===408
+    if(transient&&++failures<=9){
+     timer=setTimeout(check,Math.min(8000,1000*2**(failures-1)))
+    }else warn(true)
+   }finally{clearTimeout(timeout);request=null}
   }
-  check()
+  if(user===undefined||attempt)check()
   window.addEventListener('focus',check)
-  return ()=>{current=false;window.removeEventListener('focus',check)}
- },[])
- if(error)return <div className="access"><button className="primary" onClick={()=>location.reload()}>Server unavailable · Retry</button></div>
- if(user===undefined)return <div className="access"><Logo/></div>
+  window.addEventListener('online',check)
+  return ()=>{current=false;clearTimeout(timer);request?.abort();window.removeEventListener('focus',check);window.removeEventListener('online',check)}
+ },[user?.id,attempt])
+ if(error)return <div className="access"><button className="primary" onClick={()=>{warn(false);retry(n=>n+1)}}>Server unavailable · Retry</button></div>
+ if(user===undefined)return <div className="access"><div role="status"><Logo/><p>Connecting to Bolo…</p><small>This can take a minute. We’ll retry automatically.</small></div></div>
  if(!user)return <Access enter={enter} Waves={Waves}/>
  return <Dashboard key={user.id} user={user} leave={()=>enter(null)}/>
 }
