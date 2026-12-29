@@ -13,7 +13,10 @@ require dirname(__DIR__).'/storage.php';
 require dirname(__DIR__).'/team.php';
 $db = database();
 $method = $_SERVER['REQUEST_METHOD'];
-if ($method === 'GET' && isset($_GET['health'])) respond(['ok'=>true]);
+if (isset($_GET['health'])) {
+    if ($method === 'HEAD') exit;
+    if ($method === 'GET') respond(['ok'=>true]);
+}
 $owner = requireAccount($dir,$method,$db);
 $user=$_SESSION['user'];
 session_write_close();
