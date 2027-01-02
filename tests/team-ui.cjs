@@ -50,9 +50,27 @@ async function run(){
  }
  try{
   const m=await session('Manager','manager@example.com')
+  Object.defineProperty(m.w.navigator,'maxTouchPoints',{value:5})
+  m.w.webkitSpeechRecognition=m.w.SpeechRecognition
+  delete m.w.SpeechRecognition
+  const start=await m.until('.orb:enabled',/.*/)
+  start.click()
+  assert.equal(m.w.mic.continuous,false)
+  m.w.mic.onerror({error:'not-allowed'})
+  await m.until('[role=alert]',/microphone access/)
+  delete m.w.webkitSpeechRecognition
+  await m.click('.orb:enabled')
+  await m.until('[role=alert]',/Safari/)
+  await m.click('.dictation > button')
+  assert.equal(m.w.document.activeElement,m.get('.dictation input'))
+  m.get('.dictation input').value='Assign task to Neha to check mobile layout'
+  await m.click('.dictation .primary')
+  await m.until('.replay')
+  m.w.SpeechRecognition=m.w.mic.constructor
   for(const title of ['prepare report','update website']){
    await m.click('.orb:enabled')
    m.w.mic.onresult({results:[[{transcript:'Assign task to Shivem '+title}]]})
+   m.w.mic.onend()
    await m.click('.intro .primary')
    await m.until('.replay')
   }

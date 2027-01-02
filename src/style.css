@@ -48,6 +48,10 @@ p{color:var(--muted);line-height:1.6;overflow-wrap:anywhere}
 .primary{background:linear-gradient(115deg,#7951f9,#5b36e4);color:white;box-shadow:0 3px 7px #5825e023}
 .primary:hover{color:white;filter:brightness(.93)}
 .secondary{background:#ffffffda;border:1px solid #dfdcf3;color:#383651}
+.dictation{margin:0 0 16px}
+.dictation form:not([hidden]){display:flex;flex-wrap:wrap;gap:10px;padding:16px;background:white;border:1px solid #dfdcf3;border-radius:14px;margin-top:10px}
+.dictation label{width:100%;font-size:14px;line-height:1.5}
+.dictation input{display:block;width:100%;font-size:16px;margin-top:8px;padding:10px;border:1px solid #ccc6ef;border-radius:8px}
 .secondary svg{font-size:20px}
 .language{position:relative;color:#524778;font-size:13px}
 .language select{appearance:none;background:none;border:none;padding:9px 22px 9px 6px;cursor:pointer}

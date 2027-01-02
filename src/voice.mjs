@@ -17,7 +17,7 @@ function combine(previous,current){
  }
  return previous+' '+current
 }
-export function capture(Recognition,language,{done,fail,preview,connected,complete=()=>true,canSave=complete}){
+export function capture(Recognition,language,{done,fail,preview,connected,mobile=false,complete=()=>true,canSave=complete}){
  let active=true,recognizer,previous='',current='',silence,retry,limit,emptyEnds=0
  let finishing=false,final=false
  let prefix=''
@@ -41,9 +41,11 @@ export function capture(Recognition,language,{done,fail,preview,connected,comple
   if(!active)return
   cancel()
   const messages={
-   'not-allowed':'Allow microphone access in your browser and try again.',
-   'service-not-allowed':'Speech recognition is blocked. Check microphone permissions in Chrome.',
-   'audio-capture':'No microphone found. Connect one and try again.',
+   'not-allowed':'Allow microphone access for this site and for your browser in device settings. Then try again.',
+   'service-not-allowed':'Speech recognition is blocked. Open Bolo in Safari on iPhone or Chrome on Android.',
+   'audio-capture':'Microphone unavailable. Close other apps using the microphone and check permissions.',
+   'language-not-supported':'This speech language is unavailable. Switch languages or use keyboard dictation.',
+   timeout:'The speech service did not respond. Try again or use keyboard dictation.',
    network:'Speech service unavailable. Check your internet connection and try again.'
   }
   fail(messages[code]||'Speech was unclear. Tap the microphone to try again.',transcript())
@@ -54,11 +56,12 @@ export function capture(Recognition,language,{done,fail,preview,connected,comple
    const r=recognizer=new Recognition()
    prefix=''
    r.lang=language
-   r.continuous=true
+   r.continuous=!mobile
    r.interimResults=true
-   r.maxAlternatives=3
+   r.maxAlternatives=mobile?1:3
    const valid=()=>active&&recognizer===r
    r.onaudiostart=()=>{if(valid()&&!finishing)connected?.()}
+   if(mobile)r.onstart=r.onaudiostart
    // Noise and repeated speech events must not cancel a pending assignment.
    r.onspeechstart=()=>{if(valid()&&!finishing)final=false}
    r.onspeechend=()=>{if(valid()&&!finishing&&transcript()&&!silence)schedule()}
@@ -88,7 +91,7 @@ export function capture(Recognition,language,{done,fail,preview,connected,comple
     }
     const changed=words!==current
     current=words
-    final=!!results.at(-1)?.isFinal
+    final=!!results[results.length-1]?.isFinal
     if(finishing){
      if(final)finish()
      return
@@ -109,6 +112,11 @@ export function capture(Recognition,language,{done,fail,preview,connected,comple
     previous=transcript()
     current=''
     if(previous&&!silence)schedule()
+    // A second start can require another user gesture on phones.
+    if(mobile&&(!previous||complete(previous))){
+     if(!previous)finish()
+     return
+    }
     if(emptyEnds>=2&&deleteRequest(previous)===null){
      if(!previous)finish()
      return
@@ -116,7 +124,10 @@ export function capture(Recognition,language,{done,fail,preview,connected,comple
     retry=setTimeout(start,160)
    }
    r.start()
-  }catch{error('unavailable')}
+  }catch(e){
+   const reason=['NotAllowedError','SecurityError'].includes(e.name)?'not-allowed':'unavailable'
+   error(reason)
+  }
  }
  function schedule(){
   clearTimeout(silence)
@@ -134,7 +145,8 @@ export function capture(Recognition,language,{done,fail,preview,connected,comple
   silence=setTimeout(finishNow,delay)
  }
  limit=setTimeout(()=>error('timeout'),90000)
- retry=setTimeout(start,0)
+ // Keep the first start inside the original tap, including on iOS.
+ start()
  // Done requests the final words from the browser before closing the mic.
  function finishNow(){
   if(!active||finishing)return
@@ -147,5 +159,5 @@ export function capture(Recognition,language,{done,fail,preview,connected,comple
   recognizer.onend=finish
   try{recognizer.stop()}catch{finish()}
  }
- return {cancel,finish:finishNow}
+ return active?{cancel,finish:finishNow}:null
 }

@@ -1,4 +1,5 @@
 import {roman} from './roman.mjs'
+import {flushSync} from 'react-dom'
 import {compactName,nameError,nameInput,validName} from './names.mjs'
 import React,{useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
@@ -42,6 +43,9 @@ function App({user,leave}){
  const [mode,open]=useState(''),[task,draft]=useState({}),[error,warn]=useState(''),[heard,showHeard]=useState(''),[notice,notify]=useState('')
  const [language,lang]=useState('en-IN'),[listening,listen]=useState(false),speech=useRef()
  const [partial,preview]=useState(''),[finishing,processing]=useState(false)
+ const mobile=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||navigator.maxTouchPoints>1
+ const [dictation,showDictation]=useState(false)
+ const keyboard=useRef(null)
  const [connected,connect]=useState(false)
  const [removed,rememberRemoved]=useState(null)
  const [team,updateTeam]=useState({members:[],received:[],alerts:[],emailMode:'preview'})
@@ -144,9 +148,11 @@ function App({user,leave}){
  },[])
  function record(done){
   const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition
-  if(!Recognition)return warn('Open Bolo in Chrome to use voice commands.')
+  if(window.isSecureContext===false)return warn('Open Bolo over HTTPS to use your microphone.')
+  if(!Recognition)return warn('Voice recognition is unavailable here. Open Bolo in Safari on iPhone or Chrome on Android, or use keyboard dictation.')
   listen(true)
   speech.current=capture(Recognition,language,{
+   mobile,
    connected:()=>connect(true),
    preview:text=>preview(roman(text)),
    complete:text=>{
@@ -170,7 +176,10 @@ function App({user,leave}){
   window.speechSynthesis?.getVoices?.()
   clearConfirmation()
   warn('');notify('');showHeard('')
-  record(async text=>{
+  showDictation(false)
+  record(runCommand)
+ }
+ async function runCommand(text){
    showHeard(text)
    try{
     const {mode:action,task:t,needsDetails}=parse(text,tasks,team.members)
@@ -195,7 +204,6 @@ function App({user,leave}){
      playConfirmation(summary)
     }
    }catch(e){warn(e.message)}
-  })
  }
  const field=k=>({value:task[k]||'',onChange:e=>draft({...task,...(k==='person'?{linkMember:false}:{}),[k]:roman(e.target.value)})})
  const mic= listening?<FiSquare/>:<FiMic/>
@@ -216,7 +224,7 @@ function App({user,leave}){
  {inbox?<>{!mode&&errorBox}<Employee user={user} data={team} action={teamAction} busy={busy} invite={invite} clearInvite={()=>{inviteSet('');window.location.hash='inbox'}}/></>:<>
  <section className={'hero '+(listening?'live':'')}>
  <Waves/>
- {listening&&!finishing&&<Listening connected={connected}/>}
+ {listening&&!finishing&&<Listening connected={connected&&!mobile}/>}
  <button aria-label={listening?'Finish voice command':'Start microphone'} className="orb" onClick={speak} disabled={!ready||busy||finishing}>{mic}</button>
  <div className="intro"><div className="eyebrow"><span/>{listening?<> LIVE VOICE <Timer/></>:'VOICE ASSISTANT'}</div>
  <h1 aria-live="polite">{finishing?'Finishing…':listening?'Listening…':busy?'Saving…':'What needs to get done?'}</h1>
@@ -225,6 +233,25 @@ function App({user,leave}){
  {listening?<button className="secondary" onClick={()=>{stop();notify('Recording canceled.')}}>Cancel</button>:<button className="secondary" onClick={()=>modal('Help')}>Voice tips</button>}
  <label className="language"><select aria-label="Speech language" value={language} disabled={listening} onChange={e=>lang(e.target.value)}><option value="en-IN">English</option><option value="hi-IN">Hinglish</option></select><FiChevronDown/></label></div></div>
  </section>
+ {!listening&&(mobile||error||dictation)&&<div className="dictation">
+ <button className="secondary" disabled={!ready||busy} onClick={()=>{
+  flushSync(()=>showDictation(true))
+  keyboard.current?.focus()
+ }}>Use keyboard dictation</button>
+ <form hidden={!dictation} onSubmit={e=>{
+  e.preventDefault()
+  const text=keyboard.current.value.trim()
+  if(!text||busy||!ready)return
+  clearConfirmation();warn('');notify('');showDictation(false)
+  keyboard.current.value=''
+  runCommand(roman(text))
+ }}>
+ <label>Tap the mic on your keyboard, speak your command, then tap Done.
+ <input ref={keyboard} lang={language} maxLength={500} autoComplete="off" placeholder="Your spoken command"/></label>
+ <button className="primary" disabled={busy||!ready}>Done</button>
+ <button type="button" className="secondary" onClick={()=>{keyboard.current.value='';showDictation(false)}}>Cancel</button>
+ </form>
+ </div>}
  {partial&&<div className="transcript hearing"><strong><FiMic/> Live transcript</strong><p>{partial}</p>{deletionHint&&<span role="status">{deletionHint}</span>}</div>}
  <div aria-live="polite">
  {removed&&<div className="transcript">
